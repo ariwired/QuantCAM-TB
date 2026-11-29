@@ -16,7 +16,7 @@ import torch
 
 from quantcam import cli
 from quantcam.data import ImageStore, load_manifest, normalize, to_unit_tensor
-from quantcam.evaluate import binary_metrics, preds_frame
+from quantcam.evaluate import binary_metrics, logit_mismatch, preds_frame
 from quantcam.fakequant import folded_fp32
 from quantcam.io import RunDir, cache_dir, is_done, mark, read_json, write_csv, write_json
 from quantcam.layout import (arm_a_dir, arm_b_configs, arm_b_dir, arm_b_models_dir, calib_ids, fp32_dir, fp32_runs,
@@ -85,8 +85,10 @@ def main():
         with torch.no_grad():
             ref = model(normalize(to_unit_tensor(store.get(dev_ids[:32]), "cpu"))).reshape(-1).numpy()
         onnx_ref = run_session(make_session(fp32_onnx, "fp32", b["threads"]), store, dev_ids[:32])
-        parity = float(np.max(np.abs(ref - onnx_ref)))
-        report = {"onnx_fp32_vs_torch_max_abs_diff": parity, "onnx_parity_ok": parity < b["onnx_parity_tol"],
+        pm = logit_mismatch(ref, onnx_ref)
+        parity = pm["rel_diff"]
+        report = {"onnx_fp32_vs_torch_max_abs_diff": pm["max_abs_diff"], "onnx_fp32_logit_scale": pm["logit_scale"],
+                  "onnx_fp32_vs_torch_rel_diff": parity, "onnx_parity_ok": parity < b["onnx_parity_tol"],
                   "sizes": {}}
         fp32_logits = pd.read_csv(fp32_dir(runs, arch, seed) / "eval" / "preds_val.csv").set_index("image_id").loc[val["image_id"], "logit"].to_numpy()
         logits_by = {}
@@ -123,7 +125,7 @@ def main():
                         f"núcleos INT8 {rep['real_kernels'].get('int8_kernel_ops')}")
         problems = []
         if not report["onnx_parity_ok"]:
-            problems.append(f"paridade ONNX FP32 × PyTorch {parity:.2e}")
+            problems.append(f"paridade ONNX FP32 × PyTorch (relativa) {parity:.2e}")
         for key, rep in report["sizes"].items():
             rep["verification"] = verify(rep, b)
             if not rep["verification"]["ok"]:
