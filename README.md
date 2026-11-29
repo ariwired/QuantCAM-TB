@@ -37,7 +37,7 @@ Edite `configs/paths.yaml` com as pastas dos dados e do cache.
 - Não abra nem inspecione Shenzhen e Montgomery além do necessário para descompactar.
 - Os pesos do ImageNet são baixados na primeira execução; a máquina precisa de internet na rodada 1.
 
-## Rodada 1: preparação (cerca de 40 min)
+## Rodada 1: preparação (cerca de 10 a 40 min)
 
 ```powershell
 python scripts/00_env_check.py --config configs/minimo.yaml
@@ -50,12 +50,13 @@ python scripts/99_bundle.py --stage prep
 
 O piloto treina a ResNet-50 por 3 épocas e mostra as imagens por segundo; anote a linha "Piloto: ...".
 
-**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** os arquivos `PREREGISTRO.md` e
-`PREREGISTRO.lock.json`.
+**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** um zip novo do código, com nome terminado
+em `_com-trava.zip`.
 
 ## Rodada 2: treino e análise interna (uma noite)
 
-Copie os dois arquivos recebidos para `D:\quantcam-tb` (substitua o `PREREGISTRO.md` existente) e rode:
+Descompacte o zip `_com-trava` em `D:\`, por cima da pasta `quantcam-tb`, substituindo os arquivos. Não apague
+`runs/`, `.venv/` nem `configs/paths.yaml`. Depois rode:
 
 ```powershell
 .\run_minimo.ps1
@@ -105,13 +106,16 @@ python scripts/99_bundle.py --stage final
 pytest
 .\run_smoke.ps1
 python scripts/make_release.py
-python scripts/prereg_lock.py --hashes <pacote prep>/manifests/prereg_hashes.json
+python scripts/prereg_lock.py --bundle <caminho>/quantcam_minimo_prep_<data>.zip
+python scripts/make_release.py
 ```
 
 - `make_release.py` gera `dist/quantcam-tb_<impressão digital>.zip` só com o código, os testes e as
   configurações (sem `configs/paths.yaml`, documentos de contexto, dados ou saídas).
-- `prereg_lock.py` grava `PREREGISTRO.lock.json` depois que o `PREREGISTRO.md` está completo e cita os hashes
-  de `prereg_hashes.json`. Envie os dois arquivos à máquina de execução. Se o código mudar depois da trava,
-  gere um zip novo e uma trava nova, e declare a mudança como desvio.
+- `prereg_lock.py` lê o pacote da rodada 1, preenche no `PREREGISTRO.md` os hashes dos sorteios e o número de
+  exclusões por duplicata e grava `PREREGISTRO.lock.json`. Revise o `PREREGISTRO.md` antes: depois da trava
+  ele não muda. Rode `make_release.py` de novo para gerar o zip `_com-trava` e envie só esse zip. O
+  `make_release.py` recusa empacotar uma trava desatualizada. Se o código mudar depois da trava, gere uma trava
+  nova e um zip novo, e declare a mudança como desvio.
 - O ensaio (`configs/smoke.yaml`) usa um subconjunto do TBX11K, MobileNetV2 com duas sementes e duas épocas, e
   um "externo" falso tirado do desenvolvimento, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
