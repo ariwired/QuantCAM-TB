@@ -44,6 +44,7 @@ class _Reader(CalibrationDataReader):
 
 
 def check_gpu(results):
+    """Confere arquitetura da GPU, precisão mista e float32 estrito."""
     if not torch.cuda.is_available():
         results["gpu_ok"] = False
         results["gpu_error"] = "CUDA indisponível"
@@ -70,6 +71,7 @@ def check_gpu(results):
 
 
 def check_onnx(results, threads):
+    """Exporta, quantiza e roda um modelo pequeno no ONNX Runtime nos dois modos."""
     try:
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

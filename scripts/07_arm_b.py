@@ -1,8 +1,8 @@
 """Estágio 07: braço B (ONNX Runtime, CPU). Exporta o FP32 com a normalização incorporada, quantiza com as
 mesmas amostras do braço A (repetição 0 de cada tamanho) e avalia na validação nos modos B-emul e B-real.
 
-Marca CHECK se a paridade ONNX FP32 × PyTorch falhar ou se A × B-emul ficar abaixo dos limites de
-verificação; A × B-real é resultado (núcleos INT8 do processador) e não bloqueia.
+Marca CHECK se a paridade ONNX FP32 × PyTorch falhar ou se a verificação A × B-emul falhar (ver `verify`);
+A × B-real é resultado (núcleos INT8 do processador) e não bloqueia.
 """
 
 import sys
@@ -39,6 +39,26 @@ def scale_match(onnx_scales, arm_a_scales: dict) -> dict:
             "frac_within_1e-4": float(np.mean(rel < 1e-4))}
 
 
+def verify(rep: dict, b: dict) -> dict:
+    """Verificação de validade do braço A contra o B-emul (o mesmo INT8 implementado no ONNX Runtime).
+
+    Estrutural: o mesmo número de tensores de ativação quantizados e escalas iguais até `scale_rel_max`.
+    Comportamental: a discrepância entre as implementações, 1 − ρ(A, B-emul), não passa de `impl_rel_max`
+    vezes o próprio efeito do INT8, 1 − ρ(FP32, A), com piso `impl_abs_floor`. Um limite absoluto de
+    correlação reprovaria implementações corretas: escalas que diferem na sexta casa (calibração em GPU
+    contra CPU) mudam o arredondamento de valores na fronteira, e o efeito cresce com a profundidade.
+    """
+    sm = rep["scale_match_vs_arm_a"]
+    structural = sm["n_onnx"] == sm["n_arm_a"] and sm["max_rel_diff"] <= b["scale_rel_max"]
+    impl = 1 - rep["A_x_emul"]["pearson_logits"] if "A_x_emul" in rep else float("nan")
+    effect = 1 - rep["A_x_fp32"]["pearson_logits"]
+    limit = max(b["impl_rel_max"] * effect, b["impl_abs_floor"])
+    behavioral = bool(np.isfinite(impl) and impl <= limit)
+    return {"ok": bool(structural and behavioral), "structural_ok": bool(structural), "behavioral_ok": behavioral,
+            "impl_discrepancy": float(impl), "int8_effect": float(effect), "limit": float(limit),
+            "ratio": float(impl / effect) if effect > 0 else float("nan")}
+
+
 def main():
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "07_arm_b")
@@ -68,6 +88,7 @@ def main():
         parity = float(np.max(np.abs(ref - onnx_ref)))
         report = {"onnx_fp32_vs_torch_max_abs_diff": parity, "onnx_parity_ok": parity < b["onnx_parity_tol"],
                   "sizes": {}}
+        fp32_logits = pd.read_csv(fp32_dir(runs, arch, seed) / "eval" / "preds_val.csv").set_index("image_id").loc[val["image_id"], "logit"].to_numpy()
         logits_by = {}
         for size in cfg["calib"]["sizes"]:
             key = str(size)
@@ -79,7 +100,8 @@ def main():
             a_logits = pd.read_csv(arm_a_dir(runs, a_rid) / "preds_val.csv").set_index("image_id").loc[val["image_id"], "logit"].to_numpy()
             rep = {"scale_match_vs_arm_a": scale_match(activation_scales(int8_path),
                                                        read_json(arm_a_dir(runs, a_rid) / "scales.json")),
-                   "real_kernels": real_kernel_report(int8_path, b["threads"])}
+                   "real_kernels": real_kernel_report(int8_path, b["threads"]),
+                   "A_x_fp32": agreement(fp32_logits, a_logits, thr)}
             for c in [c for c in configs if c["key"] == key]:
                 d = arm_b_dir(runs, c["rid"])
                 if is_done(d) and not args.force:
@@ -103,9 +125,9 @@ def main():
         if not report["onnx_parity_ok"]:
             problems.append(f"paridade ONNX FP32 × PyTorch {parity:.2e}")
         for key, rep in report["sizes"].items():
-            ae = rep.get("A_x_emul")
-            if ae and (ae["class_agreement"] < b["agree_emul_min"] or ae["pearson_logits"] < b["pearson_emul_min"]):
-                problems.append(f"A × B-emul abaixo do limite no tamanho {key}: {ae}")
+            rep["verification"] = verify(rep, b)
+            if not rep["verification"]["ok"]:
+                problems.append(f"tamanho {key}: {rep['verification']}")
         report["problems"] = problems
         write_json(mdir / "agreement.json", report)
         if problems:
