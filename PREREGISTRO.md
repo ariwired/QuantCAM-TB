@@ -1,6 +1,7 @@
 # Pré-registro
 
-Rascunho. Completar antes de criar a tag `prereg-v1`; depois da tag este arquivo não muda.
+Rascunho. Completar antes de gerar a trava (`python scripts/prereg_lock.py`); depois da trava este arquivo não muda.
+A trava (`PREREGISTRO.lock.json`) registra o hash deste arquivo, a impressão digital do código e os hashes abaixo.
 
 ## Hipóteses
 
@@ -24,4 +25,4 @@ P1 a P5, como no pré-projeto (seção 5), com a evidência que refutaria cada u
 
 ## Métricas e análise
 
-Como em `configs/minimo.yaml` e `configs/completo.yaml` no commit da tag.
+Como em `configs/minimo.yaml` e `configs/completo.yaml` na versão do código registrada na trava.

@@ -6,19 +6,21 @@ O passo a passo completo para a máquina que roda os experimentos (`como treinar
 
 Este guia é para quem roda os experimentos. Não edite código nem configurações; o único arquivo a editar é
 `configs/paths.yaml`. Rode as três rodadas na ordem e pare entre elas até receber a mensagem combinada.
+O projeto não usa Git na máquina de execução: o código chega como zip.
 
 ## Antes de começar
 
 - Windows com GPU NVIDIA e driver atualizado (a RTX 5060 exige driver com suporte a CUDA 12.8 ou superior).
 - 30 GB livres em disco (zips, dados descompactados, cache e saídas).
-- Python 3.11 ou 3.12 e Git instalados.
+- Python 3.12 instalado.
 - Desative a suspensão automática do Windows nas noites de execução.
 
 ## Instalação
 
+Descompacte o zip recebido (`quantcam-tb_<código>.zip`) em `D:\` e, no PowerShell:
+
 ```powershell
-git clone <URL_DO_REPOSITORIO> quantcam-tb
-cd quantcam-tb
+cd D:\quantcam-tb
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
@@ -35,7 +37,7 @@ Edite `configs/paths.yaml` com as pastas dos dados e do cache.
 - Não abra nem inspecione Shenzhen e Montgomery além do necessário para descompactar.
 - Os pesos do ImageNet são baixados na primeira execução; a máquina precisa de internet na rodada 1.
 
-## Rodada 1: preparação (cerca de 30 min)
+## Rodada 1: preparação (cerca de 40 min)
 
 ```powershell
 python scripts/00_env_check.py --config configs/minimo.yaml
@@ -48,19 +50,22 @@ python scripts/99_bundle.py --stage prep
 
 O piloto treina a ResNet-50 por 3 épocas e mostra as imagens por segundo; anote a linha "Piloto: ...".
 
-**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** a mensagem "tag criada".
+**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** os arquivos `PREREGISTRO.md` e
+`PREREGISTRO.lock.json`.
 
 ## Rodada 2: treino e análise interna (uma noite)
 
+Copie os dois arquivos recebidos para `D:\quantcam-tb` (substitua o `PREREGISTRO.md` existente) e rode:
+
 ```powershell
-git pull --tags
 .\run_minimo.ps1
 python scripts/99_bundle.py --stage internal
 ```
 
-`run_minimo.ps1` roda os estágios 04 a 10 e o 12 em sequência. Pode ser interrompido (Ctrl+C ou queda de
-energia) e retomado com o mesmo comando: cada etapa pula o que já terminou e o treino continua do último
-checkpoint. Se terminar com `CHECK`, não é erro seu: só avise.
+O treino completo só começa se a trava do pré-registro conferir: mesmo código, mesmo `PREREGISTRO.md` e
+mesmos sorteios da rodada 1. `run_minimo.ps1` roda os estágios 04 a 10 e o 12 em sequência. Pode ser
+interrompido (Ctrl+C ou queda de energia) e retomado com o mesmo comando: cada etapa pula o que já terminou e
+o treino continua do último checkpoint. Se terminar com `CHECK`, não é erro seu: só avise.
 
 **Envie** o `.zip` interno. Suba também as pastas `runs/fp32/*/best.pt` para uma pasta compartilhada.
 **Pare e espere** a mensagem "pode rodar o externo".
@@ -80,7 +85,10 @@ python scripts/99_bundle.py --stage final
 - Não apague nada em `runs/` e não mude código.
 - Envie: o comando, as últimas 50 linhas do terminal, o arquivo `runs/logs/<estágio>.log` e `runs/env_check.json`.
 - "no kernel image is available": reinstale o torch com o índice `cu128` (comando da instalação).
-- Falta de memória na GPU durante o treino: avise; a correção (lote menor) é feita na configuração e enviada por commit. Nas etapas de avaliação o lote diminui sozinho.
+- "Trava do pré-registro não confere": a mensagem lista o que divergiu (código, `PREREGISTRO.md` ou sorteios); envie-a.
+- Falta de memória na GPU durante o treino: avise; a correção (lote menor) chega como um zip novo do código
+  com uma trava nova. Para atualizar, descompacte o zip novo por cima da pasta, sem apagar `runs/`, `.venv/`
+  nem `configs/paths.yaml`. Nas etapas de avaliação o lote diminui sozinho.
 
 ## O que o pacote inclui
 
@@ -89,14 +97,21 @@ python scripts/99_bundle.py --stage final
 | `config.yaml`, `env.json`, `log.txt`, `metrics.json`, `history.csv` de cada execução | Checkpoints `*.pt` e modelos `*.onnx` |
 | Manifestos, tabelas, mapas (`*.npz`), relatório | Cache de imagens (`*.npy`) |
 | Grades de conferência e folhas de duplicatas | Imagens originais |
-| Commit e lista de marcadores `DONE`, `CHECK` e `EXTERNAL_DONE` | `configs/paths.yaml` |
+| Impressão digital do código e lista de marcadores `DONE`, `CHECK` e `EXTERNAL_DONE` | `configs/paths.yaml` |
 
-## Para quem desenvolve
+## Para quem mantém o código
 
 ```powershell
 pytest
 .\run_smoke.ps1
+python scripts/make_release.py
+python scripts/prereg_lock.py --hashes <pacote prep>/manifests/prereg_hashes.json
 ```
 
-O ensaio (`configs/smoke.yaml`) usa um subconjunto do TBX11K, MobileNetV2 com duas sementes e duas épocas, e
-um "externo" falso tirado do desenvolvimento, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
+- `make_release.py` gera `dist/quantcam-tb_<impressão digital>.zip` só com o código, os testes e as
+  configurações (sem `configs/paths.yaml`, documentos de contexto, dados ou saídas).
+- `prereg_lock.py` grava `PREREGISTRO.lock.json` depois que o `PREREGISTRO.md` está completo e cita os hashes
+  de `prereg_hashes.json`. Envie os dois arquivos à máquina de execução. Se o código mudar depois da trava,
+  gere um zip novo e uma trava nova, e declare a mudança como desvio.
+- O ensaio (`configs/smoke.yaml`) usa um subconjunto do TBX11K, MobileNetV2 com duas sementes e duas épocas, e
+  um "externo" falso tirado do desenvolvimento, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
