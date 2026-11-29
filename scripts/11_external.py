@@ -30,6 +30,7 @@ from quantcam.seed import set_fp32_strict
 
 
 def predictions(cfg, runs, arch, store, ext: pd.DataFrame, device, logger) -> pd.DataFrame:
+    """Logits externos de FP32, braço A (todas as configurações) e braço B."""
     ids = ext["image_id"].tolist()
     frames = []
 
