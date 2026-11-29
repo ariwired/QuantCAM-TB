@@ -22,7 +22,8 @@ from quantcam.config import ROOT, is_smoke
 from quantcam.data import draw_calib_sets, draw_explain_set, load_all_manifests, manifest_path
 from quantcam.dedup import (apply_decisions, center_embeddings, choose_excluded, cosine, cosine_pairs, embed,
                             embedder, hamming_pairs, phash_all, pixel_corr)
-from quantcam.io import cache_dir, is_done, mark, sha256_file, write_csv, write_json
+from quantcam.guard import file_digest
+from quantcam.io import cache_dir, is_done, mark, write_csv, write_json
 from quantcam.seed import fp32_strict
 
 PAIRS_PER_PAGE = 8
@@ -141,7 +142,7 @@ def main():
     explain = draw_explain_set(man, cfg)
     write_csv(calib, runs / "manifests" / "calib_sets.csv")
     write_csv(explain, runs / "manifests" / "explain_set.csv")
-    hashes_out = {f: sha256_file(runs / "manifests" / f) for f in ("explain_set.csv", "calib_sets.csv",
+    hashes_out = {f: file_digest(runs / "manifests" / f) for f in ("explain_set.csv", "calib_sets.csv",
                                                                     "tbx11k.csv", "shenzhen.csv", "montgomery.csv")}
     write_json(runs / "manifests" / "prereg_hashes.json", hashes_out)
     summary = {
