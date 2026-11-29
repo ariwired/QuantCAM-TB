@@ -169,3 +169,23 @@ def test_dedup_confirms_resized_copy_only():
     pix = pixel_corr(images, pairs)
     assert cos[0] > 0.95 and pix[0] > 0.95
     assert (np.minimum(cos[1:], pix[1:]) < 0.95).all()
+
+
+def test_fill_prereg_and_lock_status(tmp_path):
+    from quantcam.guard import LOCK_NAME, fill_prereg, lock_status
+
+    runs, hashes = _fake_project(tmp_path)
+    template = ("# Pré-registro\n\n- `explain_set.csv`: (preenchido por prereg_lock.py)\n"
+                "- `outro.csv`: manter\n- Exclusões por duplicata: (preenchido por prereg_lock.py)\n")
+    filled = fill_prereg(template, hashes, "3 (tbx11k / train: 3)")
+    assert f"- `explain_set.csv`: {hashes['explain_set.csv']}" in filled
+    assert "- `outro.csv`: manter" in filled
+    assert "- Exclusões por duplicata: 3 (tbx11k / train: 3)" in filled
+    assert fill_prereg(filled, hashes, "3 (tbx11k / train: 3)") == filled
+    (tmp_path / "PREREGISTRO.md").write_text(filled, encoding="utf-8")
+    assert lock_status(tmp_path) == (False, "sem trava")
+    create_lock(hashes, tmp_path)
+    assert lock_status(tmp_path)[0]
+    (tmp_path / "scripts" / "01.py").write_text("print(3)\n")
+    assert lock_status(tmp_path) == (False, "o código mudou depois da trava")
+    assert (tmp_path / LOCK_NAME).exists()

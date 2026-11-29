@@ -16,6 +16,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 
@@ -53,6 +54,35 @@ def code_fingerprint(root: Path = ROOT) -> str:
 def current_fingerprint() -> str:
     """Impressão digital do código desta instalação (calculada uma vez por processo)."""
     return code_fingerprint(ROOT)
+
+
+def fill_prereg(text: str, prereg_hashes: dict, excluded: str | None = None) -> str:
+    """Preenche no texto do pré-registro as linhas `- \\`<arquivo>\\`: ...` com os hashes e, se dado,
+    a linha `- Exclusões por duplicata: ...`. Linhas de arquivos que não estão em `prereg_hashes` não mudam."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\s*- `([^`]+)`:)", line)
+        if m and m.group(2) in prereg_hashes:
+            line = f"{m.group(1)} {prereg_hashes[m.group(2)]}"
+        elif excluded is not None and re.match(r"^\s*- Exclusões por duplicata:", line):
+            line = line.split(":", 1)[0] + f": {excluded}"
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def lock_status(root: Path = ROOT) -> tuple[bool, str]:
+    """Indica se a trava existente corresponde ao código e ao `PREREGISTRO.md` atuais (sem olhar os dados)."""
+    root = Path(root)
+    lock_path = root / LOCK_NAME
+    if not lock_path.exists():
+        return False, "sem trava"
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    if code_fingerprint(root) != lock["code_fingerprint"]:
+        return False, "o código mudou depois da trava"
+    prereg = root / PREREG_NAME
+    if not prereg.exists() or file_digest(prereg) != lock["prereg_sha256"]:
+        return False, f"o {PREREG_NAME} mudou depois da trava"
+    return True, f"trava de {lock['created']} confere com o código e o {PREREG_NAME}"
 
 
 def create_lock(prereg_hashes: dict, root: Path = ROOT) -> dict:
