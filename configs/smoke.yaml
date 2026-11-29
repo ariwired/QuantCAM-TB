@@ -1,0 +1,19 @@
+base: minimo.yaml
+smoke: {runs_dir: runs_smoke, train: 256, dev: 160, val: 128, external: 32}
+require_cuda: false
+archs: [mobilenet_v2]
+seeds: [0, 1]
+epochs_max: 2
+batch: {mobilenet_v2: 16}
+batch_eval: {mobilenet_v2: 16}
+batch_cam: {mobilenet_v2: 8}
+calib:
+  methods: [minmax]
+  sizes: [32]
+  repeats: 2
+  compositions: {size: 16, kinds: [tb, balanced], repeats: 2}
+arm_b: {threads: 4}
+explain_set: {tb_val: 10, nontb_val: 10, shenzhen: 10, montgomery: 10}
+faithfulness: {steps: 5, blur_sigma: 10}
+sanity: {n_images: 6, seed: 0, int8_set: "32_r0"}
+bootstrap: 50

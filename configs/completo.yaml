@@ -1,0 +1,2 @@
+base: minimo.yaml
+archs: [resnet50, mobilenet_v2, densenet121, efficientnet_b0]

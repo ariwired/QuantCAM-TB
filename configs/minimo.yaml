@@ -1,0 +1,61 @@
+archs: [resnet50, mobilenet_v2]
+seeds: [0, 1, 2]
+img_size: 512
+require_cuda: true
+
+tbx11k:
+  train_lists: [TBX11K_train.txt, train.txt]
+  val_lists: [TBX11K_val.txt, val.txt]
+
+expected_counts:
+  tbx11k:
+    train: {healthy: 3000, sick_nontb: 3000, tb: 600}
+    val: {healthy: 800, sick_nontb: 800, tb: 200}
+  shenzhen: {normal: 326, tb: 336}
+  montgomery: {normal: 80, tb: 58}
+
+dev_fraction: 0.15
+split_seed: 2026
+
+batch: {resnet50: 20, mobilenet_v2: 24, densenet121: 8, efficientnet_b0: 16}
+batch_eval: {resnet50: 32, mobilenet_v2: 32, densenet121: 16, efficientnet_b0: 32}
+batch_cam: {resnet50: 8, mobilenet_v2: 12, densenet121: 4, efficientnet_b0: 8}
+grad_accum: {densenet121: 2}
+precision: {train: bf16}
+train: {lr: 3.0e-4, weight_decay: 1.0e-4, warmup_epochs: 1}
+augment: {rotate_deg: 10, translate: 0.05, brightness: 0.10, contrast: 0.10}
+epochs_max: 30
+patience: 5
+
+target_sensitivity: 0.90
+ece_bins: 15
+
+calib:
+  methods: [minmax]
+  sizes: [32, 128, 512]
+  repeats: 5
+  compositions: {size: 32, kinds: [nontb, tb, balanced], repeats: 5}
+
+arm_a:
+  quant_conv_output: true
+  identity_tol: 1.0e-4
+
+arm_b:
+  modes: [emul, real]
+  op_types: [Conv, Gemm]
+  exclude_output_ops: [Gemm]
+  calib_batch: 4
+  threads: 8
+  onnx_parity_tol: 1.0e-3
+  agree_emul_min: 0.99
+  pearson_emul_min: 0.999
+
+noise_r3_std: 0.01
+explain_set: {tb_val: 200, nontb_val: 300, shenzhen: 250, montgomery: 138}
+faithfulness: {steps: 20, blur_sigma: 10}
+maps: {top_frac: 0.2, border_band: 0.10}
+sanity: {n_images: 100, seed: 0, int8_set: "128_r0"}
+dedup: {hash_max_dist: 8, confirm_min_cos: 0.95, embed_only_min_cos: 0.99, embed_size: 224}
+
+bootstrap: 2000
+auroc_margin: 0.01

@@ -1,0 +1,5 @@
+tbx11k_root: D:/dados/TBX11K
+shenzhen_root: D:/dados/ChinaSet_AllFiles
+montgomery_root: D:/dados/MontgomerySet
+cache_dir: D:/dados/quantcam_cache
+runs_dir: ./runs
