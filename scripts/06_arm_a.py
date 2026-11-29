@@ -22,6 +22,7 @@ from quantcam.seed import set_fp32_strict
 
 
 def calib_batches(store, ids, batch, device):
+    """Lotes normalizados das imagens de calibração."""
     for i in range(0, len(ids), batch):
         yield normalize(to_unit_tensor(store.get(ids[i:i + batch]), device))
 
@@ -36,6 +37,7 @@ def model_checks(model, q, store, dev_ids, device, tol) -> dict:
 
 
 def gradient_check(q, store, ids, device) -> dict:
+    """Confere que o gradiente chega à entrada com a quantização ligada."""
     x = normalize(to_unit_tensor(store.get(ids), device)).requires_grad_(True)
     q(x).sum().backward()
     g = float(x.grad.abs().sum())

@@ -32,6 +32,7 @@ RUN_RE = re.compile(r"^(?P<arch>.+?)_s(?P<seed>\d+)(?:_(?P<arm>A|Bemul|Breal)_mi
 
 
 def parse_run(rid: str) -> dict:
+    """Decompõe um identificador de execução em arquitetura, semente, braço, chave e repetição."""
     m = RUN_RE.match(rid)
     if not m:
         raise ValueError(f"Identificador inesperado: {rid}")
@@ -41,14 +42,17 @@ def parse_run(rid: str) -> dict:
 
 
 def dataset_of(image_id: str) -> str:
+    """Base de uma imagem pelo prefixo do identificador."""
     return {"tbx": "val", "shz": "shenzhen", "mcu": "montgomery"}[image_id.split("_")[0]]
 
 
 def read_opt(path: Path) -> pd.DataFrame:
+    """Lê um CSV se existir; senão, tabela vazia."""
     return pd.read_csv(path, keep_default_na=False, na_values=[""]) if path.exists() else pd.DataFrame()
 
 
 def load_preds(cfg, runs) -> pd.DataFrame:
+    """Predições por imagem de todas as execuções, internas e externas."""
     frames = []
     for arch in cfg["archs"]:
         for seed in cfg["seeds"]:
@@ -68,6 +72,7 @@ def load_preds(cfg, runs) -> pd.DataFrame:
 
 
 def performance(cfg, runs, preds, man) -> pd.DataFrame:
+    """Métricas de discriminação e calibração por execução e base."""
     rows = []
     sick = set(man.loc[man["orig_class"] == "sick_nontb", "image_id"])
     for (rid, ds), g in preds.groupby(["run_id", "dataset"]):
@@ -87,6 +92,7 @@ def performance(cfg, runs, preds, man) -> pd.DataFrame:
 
 
 def delta_auroc_table(cfg, preds) -> pd.DataFrame:
+    """P1: ΔAUROC (INT8 − FP32) com intervalo e não inferioridade pela margem."""
     rows = []
     reps, margin = cfg["bootstrap"], cfg["auroc_margin"]
     int8 = preds[preds["arm"].isin(["A", "Bemul", "Breal"])]
@@ -105,6 +111,7 @@ def delta_auroc_table(cfg, preds) -> pd.DataFrame:
 
 
 def agreement_table(runs, preds) -> pd.DataFrame:
+    """Concordância de classe e trocas de classe entre FP32 e INT8."""
     rows = []
     int8 = preds[preds["arm"].isin(["A", "Bemul", "Breal"])]
     for (rid, ds), g in int8.groupby(["run_id", "dataset"]):
@@ -119,6 +126,7 @@ def agreement_table(runs, preds) -> pd.DataFrame:
 
 
 def load_similarity(runs) -> pd.DataFrame:
+    """Tabelas longas de similaridade, internas e externas."""
     frames = [read_opt(tables_dir(runs) / f) for f in ("similarity_internal.csv.gz", "similarity_external.csv.gz")]
     sim = pd.concat([f for f in frames if len(f)], ignore_index=True)
     sim["key"] = sim["key"].fillna("").astype(str)
@@ -133,6 +141,7 @@ def per_image(sim: pd.DataFrame) -> pd.DataFrame:
 
 
 def similarity_summary(cfg, pim) -> pd.DataFrame:
+    """Medianas com intervalo por arquitetura, comparação, chave, base e métrica."""
     rows = []
     for (arch, comp, key, ds, metric), g in pim.groupby(["arch", "comparison", "key", "dataset", "metric"]):
         rows.append({"arch": arch, "comparison": comp, "key": key, "dataset": ds, "metric": metric,
@@ -141,12 +150,14 @@ def similarity_summary(cfg, pim) -> pd.DataFrame:
 
 
 def dist_vector(pim, arch, comp, key, ds) -> pd.Series:
+    """1 − Pearson por imagem para uma comparação."""
     g = pim[(pim["arch"] == arch) & (pim["comparison"] == comp) & (pim["key"] == key) & (pim["dataset"] == ds)
             & (pim["metric"] == "pearson")]
     return 1 - g.set_index("image_id")["value"]
 
 
 def iev_and_p2(cfg, pim) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """IEV contra R1, R2 e R3 e testes da P2 (INT8 contra ruído entre sementes e de entrada)."""
     iev_rows, p2 = [], []
     reps = cfg["bootstrap"]
     int8 = pim[(pim["comparison"] == "int8") & (pim["metric"] == "pearson")]
@@ -171,6 +182,7 @@ def iev_and_p2(cfg, pim) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def p3_table(cfg, pim) -> pd.DataFrame:
+    """P3: contrastes entre tamanhos e composições da calibração."""
     rows = []
     sizes = [str(s) for s in cfg["calib"]["sizes"]]
     comps = cfg["calib"].get("compositions") or {}
@@ -194,6 +206,7 @@ def p3_table(cfg, pim) -> pd.DataFrame:
 
 
 def p4_table(cfg, runs) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """P4: localização FP32 contra INT8, no total e por tercil de área da caixa."""
     loc = read_opt(tables_dir(runs) / "localization_internal.csv.gz")
     if not len(loc):
         return pd.DataFrame(), pd.DataFrame()
@@ -227,6 +240,7 @@ def p4_table(cfg, runs) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def p5_table(cfg, pim) -> pd.DataFrame:
+    """P5: instabilidade interna contra externa (Mann-Whitney)."""
     rows = []
     int8 = pim[(pim["comparison"] == "int8") & (pim["metric"] == "pearson")]
     for (arch, key), g in int8.groupby(["arch", "key"]):
@@ -246,6 +260,7 @@ def p5_table(cfg, pim) -> pd.DataFrame:
 
 
 def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
+    """Medianas de 1 − Pearson por estrato (classe prevista, confiança, classe verdadeira, área)."""
     s = sim[(sim["comparison"] == "int8") & (sim["metric"] == "pearson")].copy()
     if not len(s):
         return pd.DataFrame()
@@ -259,6 +274,8 @@ def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
     s["tercil_confianca"] = s.groupby("dataset")["confianca"].transform(
         lambda c: pd.qcut(c.rank(method="first"), 3, labels=["baixa", "media", "alta"]) if len(c) >= 3 else "na")
     s["classe_verdadeira"] = np.where(s["label"] == 1, "tb", "nao_tb")
+    subtype = load_manifest(runs, "tbx11k").set_index("image_id")["tb_subtype"]
+    s["subtipo_tb"] = s["image_id"].map(subtype).fillna("").replace("", "nao_tb_ou_externo")
     loc = read_opt(tables_dir(runs) / "localization_internal.csv.gz")
     if len(loc):
         area = loc[loc["metric"] == "box_area_frac"].groupby("image_id")["value"].first()
@@ -266,7 +283,7 @@ def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
             terc = pd.qcut(area.rank(method="first"), 3, labels=["pequena", "media", "grande"])
             s["tercil_area"] = s["image_id"].map(terc).astype(object).fillna("sem_caixa")
     rows = []
-    for col in [c for c in ("classe_prevista", "tercil_confianca", "classe_verdadeira", "tercil_area") if c in s]:
+    for col in [c for c in ("classe_prevista", "tercil_confianca", "classe_verdadeira", "subtipo_tb", "tercil_area") if c in s]:
         for (arch, key, ds, level), g in s.groupby(["arch", "key", "dataset", col], observed=True):
             rows.append({"arch": arch, "key": key, "dataset": ds, "stratum": col, "level": str(level),
                          "n_pairs": int(len(g)), "median_1mr": float(g["dist"].median())})
@@ -274,6 +291,7 @@ def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
 
 
 def faithfulness_summary(cfg, runs) -> pd.DataFrame:
+    """Deleção e inserção: FP32 contra aleatório e FP32 contra INT8."""
     f = read_opt(tables_dir(runs) / "faithfulness_internal.csv.gz")
     if not len(f):
         return pd.DataFrame()
@@ -297,6 +315,7 @@ def faithfulness_summary(cfg, runs) -> pd.DataFrame:
 
 
 def borders_summary(cfg, runs) -> pd.DataFrame:
+    """Fração da massa nas bordas por execução e base."""
     frames = [read_opt(tables_dir(runs) / f) for f in ("localization_internal.csv.gz", "borders_external.csv.gz")]
     b = pd.concat([f for f in frames if len(f)], ignore_index=True)
     b = b[b["metric"] == "border_frac"].drop(columns=["arch"], errors="ignore")
@@ -313,6 +332,7 @@ def borders_summary(cfg, runs) -> pd.DataFrame:
 
 
 def sanity_summary(runs) -> pd.DataFrame:
+    """Medianas da randomização em cascata por passo."""
     s = read_opt(tables_dir(runs) / "sanity.csv.gz")
     if not len(s):
         return pd.DataFrame()
@@ -320,6 +340,7 @@ def sanity_summary(runs) -> pd.DataFrame:
 
 
 def arm_check(cfg, runs) -> pd.DataFrame:
+    """Tabela da verificação entre braços a partir dos `agreement.json`."""
     rows = []
     for arch in cfg["archs"]:
         for seed in cfg["seeds"]:
@@ -337,6 +358,7 @@ def arm_check(cfg, runs) -> pd.DataFrame:
 
 
 def figure(cfg, runs, out: Path) -> list[str]:
+    """Figura de exemplos: 6 TB com caixa sorteadas com semente fixa, FP32 e INT8 lado a lado."""
     explain = load_explain_set(runs, "internal")
     tb = explain[(explain["label"] == 1) & (explain["boxes"] != "[]")].sort_values("image_id")
     if not len(tb):
@@ -382,6 +404,7 @@ def figure(cfg, runs, out: Path) -> list[str]:
 
 
 def cite(table: str, df: pd.DataFrame, mask) -> tuple[pd.Series | None, str]:
+    """Primeira linha que satisfaz a máscara e sua referência (arquivo e linha)."""
     idx = df.index[mask] if len(df) else []
     if not len(idx):
         return None, f"{table}: sem linha"
@@ -390,6 +413,7 @@ def cite(table: str, df: pd.DataFrame, mask) -> tuple[pd.Series | None, str]:
 
 
 def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5) -> str:
+    """Texto do resumo com os números principais e a linha de origem de cada um."""
     lines = ["# Resumo dos resultados", "",
              "Cada número aponta para o arquivo em `runs/report/` e a linha (contando o cabeçalho como linha 1).", ""]
     for arch in cfg["archs"]:
