@@ -1,7 +1,7 @@
 """Estágio 04: treino FP32 de cada arquitetura × semente, com retomada do último checkpoint.
 
 `--pilot` treina só ResNet-50 (ou a primeira arquitetura), semente 0, por 3 épocas em `runs/pilot/`,
-e estima o tempo da rodada a partir das imagens por segundo; o piloto não exige a tag.
+e estima o tempo da rodada a partir das imagens por segundo; o piloto não exige a trava do pré-registro.
 """
 
 import sys
@@ -14,7 +14,7 @@ import numpy as np
 from quantcam import cli
 from quantcam.config import is_smoke
 from quantcam.data import ImageStore, load_manifest
-from quantcam.guard import require_tag
+from quantcam.guard import require_prereg
 from quantcam.io import RunDir, cache_dir, fp32_run_id
 from quantcam.layout import fp32_dir, fp32_runs
 from quantcam.log import get_logger
@@ -28,7 +28,8 @@ def main():
     args = p.parse_args()
     cfg, runs, logger, device = cli.setup(args, "04_train")
     if not args.pilot and not is_smoke(cfg):
-        require_tag()
+        lock = require_prereg(runs)
+        logger.info(f"Trava do pré-registro confere (criada em {lock['created']}).")
     man = load_manifest(runs, "tbx11k")
     man = man[man["excluded"] == 0]
     store = ImageStore(cache_dir(cfg), man, ["tbx11k"])

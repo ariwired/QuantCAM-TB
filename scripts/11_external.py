@@ -1,7 +1,7 @@
 """Estágio 11: teste externo (Shenzhen e Montgomery), uma única vez por arquitetura.
 
-Antes de qualquer cálculo exige a tag `prereg-v1`, árvore do Git limpa, `PREREGISTRO.md` igual ao da tag e
-nenhum CHECK pendente (ou `--accept-check "<motivo>"`). Se o EXTERNAL_DONE de uma arquitetura existir, ela só
+Antes de qualquer cálculo exige a trava do pré-registro (`PREREGISTRO.lock.json`: mesmo código, mesmo
+`PREREGISTRO.md` e mesmos sorteios) e nenhum CHECK pendente (ou `--accept-check "<motivo>"`). Se o EXTERNAL_DONE de uma arquitetura existir, ela só
 roda de novo com `--rerun-reason "<motivo>"`, que fica registrado.
 """
 
@@ -64,8 +64,7 @@ def main():
     p.add_argument("--accept-check", default=None)
     args = p.parse_args()
     cfg, runs, logger, device = cli.setup(args, "11_external")
-    if not is_smoke(cfg):
-        require_prereg()
+    lock = None if is_smoke(cfg) else require_prereg(runs)
     pending = [c for c in open_checks(runs) if "external" not in c.parts]
     if pending and not args.accept_check:
         raise SystemExit("CHECK pendente; resolva ou rode com --accept-check \"<motivo>\":\n" + "\n".join(map(str, pending)))
@@ -97,6 +96,7 @@ def main():
         per.insert(1, "arch", arch)
         write_csv(per, ed / "borders_external.csv.gz")
         mark(ed, "EXTERNAL_DONE", {"rerun_reason": args.rerun_reason, "accept_check": args.accept_check,
+                                   "prereg_lock_created": lock["created"] if lock else None,
                                    "n_external": int(len(ext)), "n_explain": len(ext_ids)})
         logger.info(f"{arch}: teste externo concluído.")
     for name in ("preds_external", "similarity_external", "borders_external"):

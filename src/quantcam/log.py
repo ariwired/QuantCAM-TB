@@ -9,8 +9,9 @@ from pathlib import Path
 
 def get_logger(name: str = "quantcam", log_file: Path | None = None) -> logging.Logger:
     """Devolve um logger que escreve na tela e, se indicado, em `log_file` (modo de anexação)."""
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     logger = logging.getLogger(name)
     logger.setLevel(logging.INFO)
     logger.propagate = False

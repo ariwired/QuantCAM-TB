@@ -17,6 +17,7 @@ import numpy as np
 import yaml
 
 from .config import ROOT, is_smoke
+from .guard import current_fingerprint
 
 MARKERS = ("DONE", "CHECK", "EXTERNAL_DONE")
 
@@ -90,8 +91,8 @@ def is_done(d: Path) -> bool:
 
 
 def mark(d: Path, name: str = "DONE", info: dict | None = None) -> None:
-    """Cria o marcador com data, commit e informações extras."""
-    payload = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": git_commit()}
+    """Cria o marcador com data, impressão digital do código e informações extras."""
+    payload = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "code_fingerprint": current_fingerprint()}
     payload.update(info or {})
     write_json(Path(d) / name, payload)
 
@@ -111,13 +112,6 @@ def _run(cmd, cwd=ROOT) -> str:
         return ""
 
 
-def git_commit() -> str:
-    """Commit atual do repositório, com `+dirty` se houver mudanças."""
-    head = _run(["git", "rev-parse", "HEAD"]) or "unknown"
-    dirty = _run(["git", "status", "--porcelain", "--untracked-files=no"])
-    return head + ("+dirty" if dirty else "")
-
-
 @functools.lru_cache(maxsize=1)
 def environment_info() -> dict:
     """GPU, driver, versões, processador, memória e `pip freeze` da máquina atual."""
@@ -125,7 +119,7 @@ def environment_info() -> dict:
 
     info = {
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "commit": git_commit(),
+        "code_fingerprint": current_fingerprint(),
         "python": sys.version,
         "platform": platform.platform(),
         "torch": torch.__version__,
