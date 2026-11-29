@@ -7,6 +7,7 @@ import torch
 from onnxruntime.quantization import CalibrationDataReader
 
 from conftest import randomize_bn
+from quantcam.evaluate import logit_mismatch
 from quantcam.fakequant import (act_qparams, calibrate, export_scales, folded_fp32, fq_modules, load_scales,
                                 prepare_fakequant, set_mode)
 from quantcam.models import build_model, fold_batchnorm, target_layer
@@ -30,7 +31,7 @@ def test_bn_fold(arch):
         ref = model(x)
         folded = fold_batchnorm(folded_fp32(model))
         out = folded(x)
-    assert float((ref - out).abs().max()) < 1e-4
+    assert logit_mismatch(ref, out)["rel_diff"] < 1e-5
     n_bn = sum(isinstance(m, torch.nn.BatchNorm2d) for m in folded.modules())
     if arch != "densenet121":
         assert n_bn == 0
@@ -115,7 +116,7 @@ def test_onnx_parity(tmp_path):
     with torch.no_grad():
         ref = model(x).numpy()
     out = make_session(tmp_path / "m.onnx", "fp32", 2).run(["logit"], {"input": x.numpy()})[0]
-    assert float(np.abs(ref - out).max()) < 1e-3
+    assert logit_mismatch(ref, out)["rel_diff"] < 1e-3
 
 
 def test_arm_parity(tiny, tmp_path):
@@ -163,3 +164,13 @@ def test_target_layers_resolution():
         assert tuple(feats["a"].shape[-2:]) == (16, 16)
         if arch == "densenet121":
             assert float(feats["a"].min()) >= 0
+
+
+def test_logit_mismatch_is_relative():
+    from quantcam.evaluate import logit_mismatch
+
+    big = np.array([210.0, -3.0])
+    m = logit_mismatch(big, big + np.array([1.5e-4, 0.0]))
+    assert m["max_abs_diff"] > 1e-4 and m["rel_diff"] < 1e-5
+    small = np.array([0.1, -0.05])
+    assert abs(logit_mismatch(small, small + 2e-5)["rel_diff"] - 2e-5) < 1e-12

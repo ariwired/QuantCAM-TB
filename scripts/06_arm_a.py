@@ -12,7 +12,7 @@ import torch
 
 from quantcam import cli
 from quantcam.data import ImageStore, load_manifest, normalize, to_unit_tensor
-from quantcam.evaluate import binary_metrics, predict_logits, preds_frame
+from quantcam.evaluate import binary_metrics, logit_mismatch, predict_logits, preds_frame
 from quantcam.fakequant import calibrate, export_scales, prepare_fakequant, set_mode
 from quantcam.io import RunDir, cache_dir, is_done, mark, write_csv, write_json
 from quantcam.layout import arm_a_configs, arm_a_dir, calib_ids, fp32_dir, fp32_runs, load_calib_sets, load_threshold
@@ -28,12 +28,13 @@ def calib_batches(store, ids, batch, device):
 
 
 def model_checks(model, q, store, dev_ids, device, tol) -> dict:
-    """Identidade com a quantização desligada e gradiente não nulo com ela ligada."""
+    """Identidade com a quantização desligada, com tolerância relativa à escala dos logits."""
     with torch.no_grad():
         x = normalize(to_unit_tensor(store.get(dev_ids), device))
         set_mode(q, "off")
-        diff = float((model(x) - q(x)).abs().max())
-    return {"identity_max_abs_diff": diff, "identity_ok": diff < tol}
+        m = logit_mismatch(model(x), q(x))
+    return {"identity_max_abs_diff": m["max_abs_diff"], "identity_logit_scale": m["logit_scale"],
+            "identity_rel_diff": m["rel_diff"], "identity_ok": m["rel_diff"] < tol}
 
 
 def gradient_check(q, store, ids, device) -> dict:

@@ -26,6 +26,20 @@ def predict_logits(model, store, ids, batch: int, device) -> np.ndarray:
     return np.concatenate(out) if out else np.zeros(0, np.float32)
 
 
+def logit_mismatch(ref, out) -> dict:
+    """Diferença absoluta máxima entre dois vetores de logits e a escala de referência.
+
+    A escala é o maior |logit| de `ref`, com mínimo 1. Comparar a diferença com `tol × escala` torna o teste
+    independente da magnitude dos logits: com logits na casa das centenas, o arredondamento de float32
+    passa de 1e-4 em valor absoluto mesmo quando a diferença relativa fica em 1e-7.
+    """
+    ref = np.asarray(ref.detach().cpu() if hasattr(ref, "detach") else ref, np.float64)
+    out = np.asarray(out.detach().cpu() if hasattr(out, "detach") else out, np.float64)
+    diff = float(np.max(np.abs(ref - out))) if ref.size else 0.0
+    scale = max(1.0, float(np.max(np.abs(ref)))) if ref.size else 1.0
+    return {"max_abs_diff": diff, "logit_scale": scale, "rel_diff": diff / scale}
+
+
 def auroc(y, s) -> float:
     """AUROC pela estatística de Mann-Whitney (empates contam meio)."""
     y = np.asarray(y).astype(bool)
