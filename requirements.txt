@@ -1,0 +1,15 @@
+numpy==2.2.6
+scipy==1.15.3
+pandas==2.2.3
+scikit-learn==1.6.1
+scikit-image==0.25.2
+opencv-python-headless==4.11.0.86
+Pillow==11.2.1
+ImageHash==4.3.1
+PyYAML==6.0.2
+onnx==1.18.0
+onnxruntime==1.22.0
+matplotlib==3.10.3
+py-cpuinfo==9.0.0
+psutil==7.0.0
+pytest==8.3.5
