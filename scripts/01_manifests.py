@@ -31,6 +31,9 @@ def main():
     tb = tbx[tbx["orig_class"] == "tb"]
     with_box = tb["boxes"] != "[]"
     counts = {
+        "tbx11k_root": tbx.attrs["tbx_root"],
+        "tbx11k_sources": tbx.attrs["sources"],
+        "tbx11k_tb_subtypes": tb.groupby(tb["split"].replace({"dev": "train"}))["tb_subtype"].value_counts().unstack(fill_value=0).to_dict("index"),
         "tbx11k": tbx_counts,
         "tbx11k_dev": tbx[tbx["split"] == "dev"]["orig_class"].value_counts().sort_index().to_dict(),
         "tbx11k_tb_with_boxes": {s: int(with_box[tb["split"].replace({"dev": "train"}) == s].sum())
@@ -53,7 +56,8 @@ def main():
         counts.setdefault("rows", {})[ds] = int(len(m))
     write_json(out / "counts.json", counts)
     logger.info(f"Contagens: {json.dumps(counts, ensure_ascii=False)}")
-    logger.info(f"TB com caixa: {counts['tbx11k_tb_with_boxes']}")
+    logger.info(f"Fonte das divisões: {counts['tbx11k_sources']} em {counts['tbx11k_root']}")
+    logger.info(f"TB com caixa: {counts['tbx11k_tb_with_boxes']}; subtipos: {counts['tbx11k_tb_subtypes']}")
     mark(out, "DONE", {"rows": counts["rows"]})
 
 

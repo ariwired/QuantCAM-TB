@@ -47,15 +47,17 @@ arm_b:
   calib_batch: 4
   threads: 8
   onnx_parity_tol: 1.0e-3
-  agree_emul_min: 0.99
-  pearson_emul_min: 0.999
+  scale_rel_max: 1.0e-4
+  impl_rel_max: 0.10
+  impl_abs_floor: 1.0e-4
 
 noise_r3_std: 0.01
 explain_set: {tb_val: 200, nontb_val: 300, shenzhen: 250, montgomery: 138}
 faithfulness: {steps: 20, blur_sigma: 10}
 maps: {top_frac: 0.2, border_band: 0.10}
 sanity: {n_images: 100, seed: 0, int8_set: "128_r0"}
-dedup: {hash_max_dist: 8, confirm_min_cos: 0.95, embed_only_min_cos: 0.99, embed_size: 224}
+dedup: {hash_max_dist: 8, confirm_min_cos: 0.95, confirm_min_pix: 0.95, embed_only_min_cos: 0.98,
+        review_max: 200, embed_size: 224}
 
 bootstrap: 2000
 auroc_margin: 0.01
