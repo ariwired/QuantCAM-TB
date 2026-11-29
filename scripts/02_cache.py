@@ -19,6 +19,7 @@ DATASETS = ("tbx11k", "shenzhen", "montgomery")
 
 
 def build_cache(cfg, man: pd.DataFrame, dst: Path, logger) -> pd.DataFrame:
+    """Grava o cache `uint8` de uma base e devolve as informações por imagem."""
     size = cfg["img_size"]
     roots = cfg["paths"]
     arr = np.lib.format.open_memmap(dst.with_suffix(".tmp.npy"), mode="w+", dtype=np.uint8,
@@ -45,6 +46,7 @@ def build_cache(cfg, man: pd.DataFrame, dst: Path, logger) -> pd.DataFrame:
 
 
 def preview(cache: np.ndarray, man: pd.DataFrame, path: Path, seed: int) -> None:
+    """Grade de 16 imagens por classe para conferir orientação e rótulos."""
     rng = np.random.default_rng(seed)
     tiles = []
     for cls in sorted(man["orig_class"].unique()):
