@@ -50,27 +50,32 @@ python scripts/99_bundle.py --stage prep
 
 O piloto treina a ResNet-50 por 3 épocas e mostra as imagens por segundo; anote a linha "Piloto: ...".
 
-**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** um zip novo do código, com nome terminado
-em `_com-trava.zip`.
+**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** a mensagem para seguir.
 
 ## Rodada 2: treino e análise interna (uma noite)
 
-Apague o código antigo e descompacte o zip `_com-trava` por cima da pasta. Assim nenhum arquivo antigo de
-código sobra para divergir da trava. `runs/`, `.venv/` e `configs/paths.yaml` ficam:
+Se receber um zip novo do código (`codigo_quantcam-tb_<código>.zip`), coloque-o na pasta do projeto e
+atualize antes de rodar. Os comandos apagam só o código antigo; `runs/`, `.venv/`, os dados e
+`configs/paths.yaml` ficam:
 
 ```powershell
-cd D:\quantcam-tb
 Remove-Item -Recurse -Force src, scripts
 Get-ChildItem configs -Exclude paths.yaml | Remove-Item -Force
-Expand-Archive -Force D:\<zip _com-trava> D:\
+Expand-Archive -Force .\codigo_quantcam-tb_<código>.zip "$env:TEMP\qtb"
+Copy-Item -Recurse -Force "$env:TEMP\qtb\quantcam-tb\*" .
+Remove-Item -Recurse -Force "$env:TEMP\qtb"
+```
+
+Depois rode:
+
+```powershell
 .\run_minimo.ps1
 python scripts/99_bundle.py --stage internal
 ```
 
-O treino completo só começa se a trava do pré-registro conferir: mesmo código, mesmo `PREREGISTRO.md` e
-mesmos sorteios da rodada 1. `run_minimo.ps1` roda os estágios 04 a 10 e o 12 em sequência. Pode ser
-interrompido (Ctrl+C ou queda de energia) e retomado com o mesmo comando: cada etapa pula o que já terminou e
-o treino continua do último checkpoint. Se terminar com `CHECK`, não é erro seu: só avise.
+`run_minimo.ps1` roda os estágios 04 a 10 e o 12 em sequência. Pode ser interrompido (Ctrl+C ou queda de
+energia) e retomado com o mesmo comando: cada etapa pula o que já terminou e o treino continua do último
+checkpoint. Se terminar com `CHECK`, não é erro seu: só avise.
 
 **Envie** o `.zip` interno. Suba também as pastas `runs/fp32/*/best.pt` para uma pasta compartilhada.
 **Pare e espere** a mensagem "pode rodar o externo".
@@ -90,10 +95,8 @@ python scripts/99_bundle.py --stage final
 - Não apague nada em `runs/` e não mude código.
 - Envie: o comando, as últimas 50 linhas do terminal, o arquivo `runs/logs/<estágio>.log` e `runs/env_check.json`.
 - "no kernel image is available": reinstale o torch com o índice `cu128` (comando da instalação).
-- "Trava do pré-registro não confere": a mensagem lista o que divergiu (código, `PREREGISTRO.md` ou sorteios); envie-a.
 - Falta de memória na GPU durante o treino: avise; a correção (lote menor) chega como um zip novo do código
-  com uma trava nova. Para atualizar, descompacte o zip novo por cima da pasta, sem apagar `runs/`, `.venv/`
-  nem `configs/paths.yaml`. Nas etapas de avaliação o lote diminui sozinho.
+  e se instala com os comandos da rodada 2. Nas etapas de avaliação o lote diminui sozinho.
 
 ## O que o pacote inclui
 
@@ -110,16 +113,10 @@ python scripts/99_bundle.py --stage final
 pytest
 .\run_smoke.ps1
 python scripts/make_release.py
-python scripts/prereg_lock.py --bundle <caminho>/quantcam_minimo_prep_<data>.zip
-python scripts/make_release.py
 ```
 
-- `make_release.py` gera `dist/quantcam-tb_<impressão digital>.zip` só com o código, os testes e as
+- `make_release.py` gera `dist/codigo_quantcam-tb_<impressão digital>.zip` só com o código, os testes e as
   configurações (sem `configs/paths.yaml`, documentos de contexto, dados ou saídas).
-- `prereg_lock.py` lê o pacote da rodada 1, preenche no `PREREGISTRO.md` os hashes dos sorteios e o número de
-  exclusões por duplicata e grava `PREREGISTRO.lock.json`. Revise o `PREREGISTRO.md` antes: depois da trava
-  ele não muda. Rode `make_release.py` de novo para gerar o zip `_com-trava` e envie só esse zip. O
-  `make_release.py` recusa empacotar uma trava desatualizada. Se o código mudar depois da trava, gere uma trava
-  nova e um zip novo, e declare a mudança como desvio.
+- A impressão digital do código fica em `env.json`, nos marcadores e nos pacotes de resultados.
 - O ensaio (`configs/smoke.yaml`) usa um subconjunto do TBX11K, MobileNetV2 com duas sementes e duas épocas, e
   um "externo" falso tirado do desenvolvimento, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.

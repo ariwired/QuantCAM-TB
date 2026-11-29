@@ -1,4 +1,4 @@
-"""Trava do pré-registro, retomada, float32 estrito, duplicatas e pares de comparação."""
+"""Impressão digital do código, retomada, float32 estrito, duplicatas e pares de comparação."""
 
 import numpy as np
 import pandas as pd
@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from quantcam.dedup import apply_decisions, choose_excluded, hamming_pairs, phash_all
-from quantcam.guard import code_fingerprint, create_lock, file_digest, require_prereg
+from quantcam.guard import code_fingerprint, code_files
 from quantcam.io import is_done, mark
 from quantcam.log import get_logger
 from quantcam.pairs import map_pairs
@@ -14,54 +14,19 @@ from quantcam.seed import fp32_strict, is_fp32_strict, require_fp32_strict, set_
 from quantcam.train import train_model
 
 
-def _fake_project(root):
-    (root / "src" / "quantcam").mkdir(parents=True)
-    (root / "scripts").mkdir()
-    (root / "configs").mkdir()
-    (root / "src" / "quantcam" / "a.py").write_bytes(b"x = 1\r\n")
-    (root / "scripts" / "01.py").write_text("print(1)\n")
-    (root / "configs" / "minimo.yaml").write_text("seeds: [0]\n")
-    (root / "configs" / "paths.yaml").write_text("runs_dir: ./runs\n")
-    runs = root / "runs"
-    (runs / "manifests").mkdir(parents=True)
-    (runs / "manifests" / "explain_set.csv").write_bytes(b"image_id\r\ntbx_tb0001\r\n")
-    hashes = {"explain_set.csv": file_digest(runs / "manifests" / "explain_set.csv")}
-    return runs, hashes
-
-
-def test_guard(tmp_path):
-    runs, hashes = _fake_project(tmp_path)
-    with pytest.raises(SystemExit):
-        require_prereg(runs, tmp_path)
-    (tmp_path / "PREREGISTRO.md").write_text("Hipóteses.\n")
-    with pytest.raises(SystemExit):
-        create_lock(hashes, tmp_path)
-    (tmp_path / "PREREGISTRO.md").write_text(f"Hipóteses.\nexplain_set.csv: {hashes['explain_set.csv']}\n")
-    create_lock(hashes, tmp_path)
-    require_prereg(runs, tmp_path)
-
-    (tmp_path / "configs" / "paths.yaml").write_text("runs_dir: D:/outro\n")
-    require_prereg(runs, tmp_path)
+def test_code_fingerprint(tmp_path):
+    (tmp_path / "src" / "quantcam").mkdir(parents=True)
+    (tmp_path / "configs").mkdir()
+    (tmp_path / "src" / "quantcam" / "a.py").write_bytes(b"x = 1\r\n")
+    (tmp_path / "configs" / "minimo.yaml").write_text("seeds: [0]\n")
+    (tmp_path / "configs" / "paths.yaml").write_text("runs_dir: ./runs\n")
     fp = code_fingerprint(tmp_path)
+    assert [p.name for p in code_files(tmp_path)] == ["minimo.yaml", "a.py"]
+    (tmp_path / "configs" / "paths.yaml").write_text("runs_dir: D:/outro\n")
     (tmp_path / "src" / "quantcam" / "a.py").write_bytes(b"x = 1\n")
     assert code_fingerprint(tmp_path) == fp
-    require_prereg(runs, tmp_path)
-
     (tmp_path / "src" / "quantcam" / "a.py").write_text("x = 2\n")
-    with pytest.raises(SystemExit, match="código diferente"):
-        require_prereg(runs, tmp_path)
-    (tmp_path / "src" / "quantcam" / "a.py").write_text("x = 1\n")
-    (tmp_path / "scripts" / "02.py").write_text("print(2)\n")
-    with pytest.raises(SystemExit, match="arquivos novos"):
-        require_prereg(runs, tmp_path)
-    (tmp_path / "scripts" / "02.py").unlink()
-    (tmp_path / "PREREGISTRO.md").write_text("mudou\n")
-    with pytest.raises(SystemExit, match="PREREGISTRO.md diferente"):
-        require_prereg(runs, tmp_path)
-    (tmp_path / "PREREGISTRO.md").write_text(f"Hipóteses.\nexplain_set.csv: {hashes['explain_set.csv']}\n")
-    (runs / "manifests" / "explain_set.csv").write_text("image_id\ntbx_tb0002\n")
-    with pytest.raises(SystemExit, match="explain_set.csv diferente"):
-        require_prereg(runs, tmp_path)
+    assert code_fingerprint(tmp_path) != fp
 
 
 def test_fp32_strict():
@@ -169,23 +134,3 @@ def test_dedup_confirms_resized_copy_only():
     pix = pixel_corr(images, pairs)
     assert cos[0] > 0.95 and pix[0] > 0.95
     assert (np.minimum(cos[1:], pix[1:]) < 0.95).all()
-
-
-def test_fill_prereg_and_lock_status(tmp_path):
-    from quantcam.guard import LOCK_NAME, fill_prereg, lock_status
-
-    runs, hashes = _fake_project(tmp_path)
-    template = ("# Pré-registro\n\n- `explain_set.csv`: (preenchido por prereg_lock.py)\n"
-                "- `outro.csv`: manter\n- Exclusões por duplicata: (preenchido por prereg_lock.py)\n")
-    filled = fill_prereg(template, hashes, "3 (tbx11k / train: 3)")
-    assert f"- `explain_set.csv`: {hashes['explain_set.csv']}" in filled
-    assert "- `outro.csv`: manter" in filled
-    assert "- Exclusões por duplicata: 3 (tbx11k / train: 3)" in filled
-    assert fill_prereg(filled, hashes, "3 (tbx11k / train: 3)") == filled
-    (tmp_path / "PREREGISTRO.md").write_text(filled, encoding="utf-8")
-    assert lock_status(tmp_path) == (False, "sem trava")
-    create_lock(hashes, tmp_path)
-    assert lock_status(tmp_path)[0]
-    (tmp_path / "scripts" / "01.py").write_text("print(3)\n")
-    assert lock_status(tmp_path) == (False, "o código mudou depois da trava")
-    assert (tmp_path / LOCK_NAME).exists()

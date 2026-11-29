@@ -1,8 +1,7 @@
 """Estágio 11: teste externo (Shenzhen e Montgomery), uma única vez por arquitetura.
 
-Antes de qualquer cálculo exige a trava do pré-registro (`PREREGISTRO.lock.json`: mesmo código, mesmo
-`PREREGISTRO.md` e mesmos sorteios) e nenhum CHECK pendente (ou `--accept-check "<motivo>"`). Se o EXTERNAL_DONE de uma arquitetura existir, ela só
-roda de novo com `--rerun-reason "<motivo>"`, que fica registrado.
+Antes de qualquer cálculo exige nenhum CHECK pendente (ou `--accept-check "<motivo>"`). Se o EXTERNAL_DONE de
+uma arquitetura existir, ela só roda de novo com `--rerun-reason "<motivo>"`, que fica registrado.
 """
 
 import sys
@@ -13,12 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import pandas as pd
 
 from quantcam import cli
-from quantcam.config import is_smoke
 from quantcam.data import ImageStore, load_all_manifests
 from quantcam.evaluate import predict_logits, preds_frame
 from quantcam.explain import explain_model
 from quantcam.fakequant import load_scales, prepare_fakequant
-from quantcam.guard import open_checks, require_prereg
+from quantcam.guard import open_checks
 from quantcam.io import cache_dir, fp32_run_id, has_marker, mark, read_json, write_csv
 from quantcam.layout import (arm_a_configs, arm_a_dir, arm_b_configs, arm_b_models_dir, explain_runs, external_dir,
                              fp32_dir, load_explain_set, load_threshold, tables_dir)
@@ -64,7 +62,6 @@ def main():
     p.add_argument("--accept-check", default=None)
     args = p.parse_args()
     cfg, runs, logger, device = cli.setup(args, "11_external")
-    lock = None if is_smoke(cfg) else require_prereg(runs)
     pending = [c for c in open_checks(runs) if "external" not in c.parts]
     if pending and not args.accept_check:
         raise SystemExit("CHECK pendente; resolva ou rode com --accept-check \"<motivo>\":\n" + "\n".join(map(str, pending)))
@@ -96,7 +93,6 @@ def main():
         per.insert(1, "arch", arch)
         write_csv(per, ed / "borders_external.csv.gz")
         mark(ed, "EXTERNAL_DONE", {"rerun_reason": args.rerun_reason, "accept_check": args.accept_check,
-                                   "prereg_lock_created": lock["created"] if lock else None,
                                    "n_external": int(len(ext)), "n_explain": len(ext_ids)})
         logger.info(f"{arch}: teste externo concluído.")
     for name in ("preds_external", "similarity_external", "borders_external"):

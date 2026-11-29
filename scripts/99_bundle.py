@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from quantcam.config import ROOT, load_config
-from quantcam.guard import LOCK_NAME, current_fingerprint
+from quantcam.config import load_config
+from quantcam.guard import current_fingerprint
 from quantcam.io import MARKERS, runs_dir, write_json
 
 EXCLUDE_SUFFIXES = {".pt", ".onnx", ".npy", ".tmp"}
@@ -36,7 +36,7 @@ def main():
         files.update(f for f in runs.glob(pattern) if f.is_file() and f.suffix not in EXCLUDE_SUFFIXES)
     markers = {m: sorted(str(f.parent.relative_to(runs)) for f in runs.rglob(m)) for m in MARKERS}
     manifest = {"stage": args.stage, "code_fingerprint": current_fingerprint(),
-                "prereg_lock": (ROOT / LOCK_NAME).exists(), "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "markers": markers, "n_files": len(files), "config": cfg["config_name"]}
     out_dir = runs / "bundles"
     write_json(out_dir / f"bundle_{args.stage}.json", manifest)
