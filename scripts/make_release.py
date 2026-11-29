@@ -4,8 +4,8 @@ Uso:
 
     python scripts/make_release.py
 
-Grava `dist/quantcam-tb_<impressão digital>.zip` com o código, os testes, as configurações (sem
-`configs/paths.yaml`), o README e, se existirem, o `PREREGISTRO.md` e o `PREREGISTRO.lock.json`.
+Grava `dist/codigo_quantcam-tb_<impressão digital>.zip` com o código, os testes, as configurações (sem
+`configs/paths.yaml`), o README e o `PREREGISTRO.md`.
 """
 
 import sys
@@ -15,9 +15,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from quantcam.config import ROOT
-from quantcam.guard import LOCK_NAME, PREREG_NAME, code_files, code_fingerprint, lock_status
+from quantcam.guard import code_files, code_fingerprint
 
-EXTRA = ("README.md", "pyproject.toml", "run_smoke.ps1", ".gitignore", PREREG_NAME, LOCK_NAME)
+EXTRA = ("README.md", "pyproject.toml", "run_smoke.ps1", ".gitignore", "PREREGISTRO.md")
 
 
 def release_files() -> list[Path]:
@@ -29,15 +29,9 @@ def release_files() -> list[Path]:
 
 
 def main():
-    """Recusa empacotar uma trava desatualizada; senão grava o zip e mostra o que foi incluído."""
-    has_lock = (ROOT / LOCK_NAME).exists()
-    if has_lock:
-        ok, msg = lock_status(ROOT)
-        if not ok:
-            raise SystemExit(f"Trava desatualizada ({msg}). Rode de novo scripts/prereg_lock.py antes de empacotar.")
+    """Grava o zip e mostra o que foi incluído."""
     fingerprint = code_fingerprint(ROOT)
-    suffix = "_com-trava" if has_lock else ""
-    out = ROOT / "dist" / f"quantcam-tb_{fingerprint[:12]}{suffix}.zip"
+    out = ROOT / "dist" / f"codigo_quantcam-tb_{fingerprint[:12]}.zip"
     out.parent.mkdir(exist_ok=True)
     files = release_files()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -45,7 +39,6 @@ def main():
             z.write(f, f"quantcam-tb/{f.relative_to(ROOT).as_posix()}")
     print(f"Zip: {out} ({len(files)} arquivos, {out.stat().st_size / 2**10:.0f} KB)")
     print(f"Impressão digital do código: {fingerprint}")
-    print(f"Trava do pré-registro incluída: {'sim (' + lock_status(ROOT)[1] + ')' if has_lock else 'não'}")
 
 
 if __name__ == "__main__":

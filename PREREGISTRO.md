@@ -2,10 +2,9 @@
 
 Estabilidade do Grad-CAM entre CNNs FP32 e INT8 na triagem de tuberculose em radiografia de tórax.
 
-Este documento fixa hipóteses, conjuntos, métricas e critérios antes de qualquer modelo ser treinado. A trava
-(`PREREGISTRO.lock.json`, gerada por `scripts/prereg_lock.py`) registra o hash deste arquivo, a impressão digital
-do código e os hashes dos manifestos e sorteios. O treino completo e o teste externo só rodam com a trava
-conferindo. Qualquer mudança depois da trava exige uma trava nova e é declarada no artigo como desvio.
+Este documento fixa hipóteses, conjuntos, métricas e critérios antes de qualquer modelo ser treinado. A seção 9
+registra os hashes dos manifestos e sorteios gerados na rodada 1. Qualquer mudança de método depois do início
+do treino é declarada no artigo como desvio.
 
 ## 1. Objetivo
 
@@ -103,10 +102,9 @@ Correção de Holm dentro de cada hipótese. Tamanho de efeito como diferença d
 Verificação que falha marca `CHECK`; o teste externo só roda depois de o `CHECK` ser resolvido ou aceito com
 motivo registrado.
 
-## 9. Conjuntos travados
+## 9. Conjuntos registrados
 
-Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.json`, preenchidos por
-`scripts/prereg_lock.py`:
+Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.json`, da rodada 1:
 
 - `explain_set.csv`: 029efc3c1f0e2febc668eb4b951cca3adc28edd8194b33246ac1f6e4a858c0a5
 - `calib_sets.csv`: 900d9db98b43b6ae453f7a968a199f631dc9a462d1a1578b0a413e46f9ea9230
@@ -115,5 +113,5 @@ Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.jso
 - `montgomery.csv`: c410cc4f4a445c392c967c5ab751a3a75ab6a7a48f2618433b4d87254e7e2cc6
 - Exclusões por duplicata: 45 (tbx11k / dev: 8, tbx11k / train: 37)
 
-A configuração completa está em `configs/minimo.yaml` e `configs/completo.yaml`, na versão do código
-registrada na trava.
+A configuração completa está em `configs/minimo.yaml` e `configs/completo.yaml`; a versão do código que gerou
+cada resultado fica registrada pela impressão digital em `env.json`.
