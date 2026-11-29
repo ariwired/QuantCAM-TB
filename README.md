@@ -55,10 +55,14 @@ em `_com-trava.zip`.
 
 ## Rodada 2: treino e análise interna (uma noite)
 
-Descompacte o zip `_com-trava` em `D:\`, por cima da pasta `quantcam-tb`, substituindo os arquivos. Não apague
-`runs/`, `.venv/` nem `configs/paths.yaml`. Depois rode:
+Apague o código antigo e descompacte o zip `_com-trava` por cima da pasta. Assim nenhum arquivo antigo de
+código sobra para divergir da trava. `runs/`, `.venv/` e `configs/paths.yaml` ficam:
 
 ```powershell
+cd D:\quantcam-tb
+Remove-Item -Recurse -Force src, scripts
+Get-ChildItem configs -Exclude paths.yaml | Remove-Item -Force
+Expand-Archive -Force D:\<zip _com-trava> D:\
 .\run_minimo.ps1
 python scripts/99_bundle.py --stage internal
 ```

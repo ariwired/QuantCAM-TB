@@ -108,12 +108,12 @@ motivo registrado.
 Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.json`, preenchidos por
 `scripts/prereg_lock.py`:
 
-- `explain_set.csv`: (preenchido por prereg_lock.py)
-- `calib_sets.csv`: (preenchido por prereg_lock.py)
-- `tbx11k.csv`: (preenchido por prereg_lock.py)
-- `shenzhen.csv`: (preenchido por prereg_lock.py)
-- `montgomery.csv`: (preenchido por prereg_lock.py)
-- Exclusões por duplicata: (preenchido por prereg_lock.py)
+- `explain_set.csv`: 029efc3c1f0e2febc668eb4b951cca3adc28edd8194b33246ac1f6e4a858c0a5
+- `calib_sets.csv`: 900d9db98b43b6ae453f7a968a199f631dc9a462d1a1578b0a413e46f9ea9230
+- `tbx11k.csv`: bd71c3d13d34ca659d9f5429cb3968adbabd7e2e0ac6a410c698a2f383db76cb
+- `shenzhen.csv`: 64da301e7a22af273c6b2dce518a1db8b7934fd3398e0a568ad5f8e58031fb24
+- `montgomery.csv`: c410cc4f4a445c392c967c5ab751a3a75ab6a7a48f2618433b4d87254e7e2cc6
+- Exclusões por duplicata: 45 (tbx11k / dev: 8, tbx11k / train: 37)
 
 A configuração completa está em `configs/minimo.yaml` e `configs/completo.yaml`, na versão do código
 registrada na trava.
