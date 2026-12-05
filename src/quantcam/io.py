@@ -155,8 +155,20 @@ def environment_info() -> dict:
         info["ram_gb"] = round(psutil.virtual_memory().total / 2**30, 1)
     except ImportError:
         pass
-    info["pip_freeze"] = _run([sys.executable, "-m", "pip", "freeze"]).splitlines()
+    info["pip_freeze"] = _run([sys.executable, "-m", "pip", "freeze"]).splitlines() or installed_packages()
     return info
+
+
+def installed_packages() -> list[str]:
+    """Pacotes instalados (`nome==versão`) lidos dos metadados, para ambientes sem pip (por exemplo, uv)."""
+    from importlib import metadata
+
+    names = {}
+    for dist in metadata.distributions():
+        name = dist.metadata["Name"]
+        if name:
+            names[name.lower()] = f"{name}=={dist.version}"
+    return [names[k] for k in sorted(names)]
 
 
 class RunDir:

@@ -14,23 +14,24 @@ def grad_cam(model: torch.nn.Module, layer: torch.nn.Module, x: torch.Tensor) ->
     Em `eval()` as amostras são independentes, então o gradiente da soma dos logits dá o gradiente
     de cada amostra. A entrada recebe `requires_grad` para que o gradiente exista mesmo quando os pesos
     estão congelados (modelos INT8 simulados). Devolve mapas (N × h × w, float32) e logits (N).
+
+    O gancho de avanço só guarda a ativação, e o gradiente vem de `torch.autograd.grad` em relação a ela
+    (como no Captum). Não há gancho de tensor, logo não há ciclo de referências que prenda ativação,
+    entrada e gradientes na memória, nem quando o backward falha por falta de memória. A retropropagação
+    para na camada alvo e não acumula gradiente nos pesos. Os mapas são idênticos, bit a bit, aos da
+    versão anterior com `backward()` e gancho de tensor.
     """
     store = {}
-
-    def fwd(_m, _i, o):
-        store["a"] = o
-        o.register_hook(lambda g: store.__setitem__("g", g))
-
-    handle = layer.register_forward_hook(fwd)
+    handle = layer.register_forward_hook(lambda _m, _i, o: store.__setitem__("a", o))
     try:
-        model.zero_grad(set_to_none=True)
         x = x.detach().requires_grad_(True)
         logit = model(x).reshape(-1)
-        logit.sum().backward()
+        a = store.pop("a")
+        (g,) = torch.autograd.grad(logit.sum(), a)
     finally:
         handle.remove()
-    a, g = store["a"].detach(), store["g"].detach()
-    cam = torch.relu((g.mean(dim=(2, 3), keepdim=True) * a).sum(1))
+        store.clear()
+    cam = torch.relu((g.mean(dim=(2, 3), keepdim=True) * a.detach()).sum(1))
     return cam, logit.detach()
 
 

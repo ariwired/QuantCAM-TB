@@ -84,7 +84,8 @@ Correção de Holm dentro de cada hipótese. Tamanho de efeito como diferença d
 
 - Medida por imagem; resumo por mediana; IC 95% por bootstrap de imagens com 2.000 reamostragens.
 - **IEV:** mediana de (1 − Pearson) FP32 × INT8 dividida pela mesma mediana na referência (R1, R2 ou R3),
-  pareado por imagem; o mapa é classificado como instável quando o IC 95% do IEV exclui 1.
+  pareado por imagem; o mapa é classificado como instável quando o IC 95% do IEV exclui 1 (leitura corrigida
+  na seção 10).
 - Margem de não inferioridade do AUROC: 0,01.
 - **Estratos:** classe prevista igual ou diferente entre FP32 e INT8; tercis de confiança do FP32; classe
   verdadeira; subtipo de TB; tercis de área da caixa; base (interna, Shenzhen, Montgomery).
@@ -115,3 +116,41 @@ Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.jso
 
 A configuração completa está em `configs/minimo.yaml` e `configs/completo.yaml`; a versão do código que gerou
 cada resultado fica registrada pela impressão digital em `env.json`.
+
+## 10. Correções declaradas depois da execução (01/12/2026)
+
+Feitas depois das rodadas 2 e 3, na revisão dos resultados. Todas são declaradas no artigo como desvios. Os
+dados, os modelos, os mapas e os conjuntos não mudaram, e nenhum IEV, intervalo, valor p ou métrica de
+desempenho já calculado muda (conferido refazendo o estágio 12 sobre o pacote final).
+
+1. **Leitura do IEV.** A regra da seção 7 ("instável quando o IC exclui 1") também marcava como instável o IEV
+   com IC todo abaixo de 1, que significa o oposto: o INT8 muda o mapa menos que a referência. A leitura passa a
+   ser unilateral: instável quando o IC fica todo acima de 1, mais estável que a referência quando fica todo
+   abaixo de 1 e indistinguível quando contém 1. É a leitura que a própria P2 já supunha ("IEV contra R1 sem
+   exceder 1" a refuta).
+2. **Sentido dos testes.** Os testes de Wilcoxon e Mann-Whitney são bilaterais; o resumo passa a separar os
+   significativos pelo sentido do efeito, em vez de contá-los juntos.
+3. **Acerto do pico (P4).** Para um desfecho 0/1, a diferença de medianas é quase sempre 0 [0; 0]. O tamanho de
+   efeito passa a ser a diferença de médias (diferença de proporções) com IC por bootstrap; o teste de Wilcoxon
+   sobre diferenças de ±1 equivale ao teste do sinal (McNemar). As demais métricas da P4 não mudam.
+4. **Fidelidade.** Comparar cada modelo com o próprio mapa mistura a qualidade do mapa com a reação de cada
+   modelo à imagem borrada. Acrescenta-se a avaliação dos mapas INT8 no modelo FP32 (os dois mapas no mesmo
+   modelo) e o resultado é separado por classe verdadeira, além do total já previsto.
+5. **Implementação do Grad-CAM.** O gradiente passa a vir de `torch.autograd.grad` em relação à ativação da camada
+   alvo, sem gancho de tensor, o que elimina um vazamento de memória. Os mapas são idênticos, bit a bit, aos da
+   implementação usada nas rodadas (conferido com os pesos reais, em FP32 e INT8 simulado).
+6. **Modo B-real.** A divergência entre B-emul e B-real na CPU de execução (AVX2 sem VNNI) é atribuída à
+   saturação em int16 do núcleo u8 × s8 do ONNX Runtime; com os mesmos pesos, código e versão do ONNX Runtime,
+   numa CPU sem essa saturação os dois modos concordam (correlação dos logits ≥ 0,999). Os resultados do B-real
+   são relatados como dependentes do processador, e não como o efeito do INT8 em geral.
+7. **Mudança de domínio no teste externo (análise acrescentada, 05/12/2026).** O AUROC FP32 nas bases
+   externas ficou perto ou abaixo do acaso (ResNet-50 em Shenzhen: 0,378). O pré-processamento externo não
+   muda e o teste externo não é refeito; acrescenta-se só um diagnóstico descritivo
+   (`report/dominio_externo.csv`), feito com o que os estágios 02 e 11 já gravaram: por arquitetura e base, a
+   AUROC do logit médio das sementes, a AUROC da faixa de intensidade da imagem reduzida sozinha
+   (`out_range`, de `manifests/bit_depths.csv`), a correlação do logit com essa faixa e com a proporção
+   altura/largura da imagem original, e quantas imagens são retrato e paisagem. Na TBX11K a faixa sozinha separa
+   as classes (AUROC 0,726); em Shenzhen o sentido se inverte (0,194), e na ResNet-50 o logit acompanha a faixa
+   (correlação 0,48). Em Montgomery há imagens nas duas orientações, o redimensionamento para quadrado não
+   preserva a proporção e o logit da ResNet-50 se correlaciona −0,66 com ela. O artigo relata isso como
+   limitação de validade externa (atalho de aquisição), não como resultado da quantização.

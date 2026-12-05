@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+import os
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -15,6 +17,14 @@ from .evaluate import auroc, predict_logits
 from .seed import fp32_strict, seed_everything, set_fp32_strict
 
 AMP_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": None}
+
+
+def save_atomic(obj, path) -> None:
+    """`torch.save` num arquivo ao lado e renomeia: uma queda no meio não corrompe o checkpoint anterior."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
 
 
 def cosine_with_warmup(warmup_steps: int, total_steps: int):
@@ -110,12 +120,12 @@ def train_model(cfg: dict, arch: str, seed: int, run_path, model: nn.Module, sto
         state["history"].append(row)
         if dev_auc > state["best_auroc"]:
             state.update(best_auroc=dev_auc, best_epoch=epoch, bad_epochs=0)
-            torch.save({"model": model.state_dict(), "epoch": epoch, "dev_auroc": dev_auc}, run_path / "best.pt")
+            save_atomic({"model": model.state_dict(), "epoch": epoch, "dev_auroc": dev_auc}, run_path / "best.pt")
         else:
             state["bad_epochs"] += 1
         state["epoch"] = epoch
-        torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
-                    "scaler": scaler.state_dict(), "state": state}, last)
+        save_atomic({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
+                     "scaler": scaler.state_dict(), "state": state}, last)
         pd.DataFrame(state["history"]).to_csv(run_path / "history.csv", index=False)
         logger.info(f"{arch} s{seed} época {epoch}: perda {row['train_loss']:.4f}, AUROC dev {dev_auc:.4f}, "
                     f"{row['train_img_per_s']} img/s")

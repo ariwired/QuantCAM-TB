@@ -11,7 +11,7 @@ import pandas as pd
 
 from quantcam import cli
 from quantcam.data import ImageStore, boxes_of, load_manifest
-from quantcam.io import cache_dir, mark, write_csv
+from quantcam.io import cache_dir, clear_markers, mark, write_csv
 from quantcam.layout import calib_ids, explain_runs, fp32_dir, load_calib_sets, load_explain_set, tables_dir
 from quantcam.models import build_model, load_weights
 from quantcam.pairs import MapBank, map_pairs, per_run_tables, similarity_table
@@ -29,6 +29,8 @@ def main():
     boxes = {i: boxes_of(b) for i, b in zip(explain["image_id"], explain["boxes"]) if boxes_of(b)}
     parts = tables_dir(runs) / "_parts"
     ctrl = cli.stage_dir(runs, "10_metrics_internal")
+    # A verificação é refeita por inteiro abaixo; um CHECK de execução anterior não pode sobrar.
+    clear_markers(ctrl)
     for arch in cfg["archs"]:
         sim_path = parts / f"similarity_internal_{arch}.csv.gz"
         loc_path = parts / f"localization_internal_{arch}.csv.gz"

@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -31,12 +33,17 @@ def export_onnx(model: torch.nn.Module, path: Path, img_size: int, opset: int = 
                   dynamic_axes={"input": {0: "n"}, "logit": {0: "n"}}, do_constant_folding=True)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with torch.no_grad():
-        try:
-            torch.onnx.export(model, (dummy,), str(path), dynamo=False, **kwargs)
-        except TypeError:
-            torch.onnx.export(model, (dummy,), str(path), **kwargs)
-    onnx.checker.check_model(str(path))
+    part = path.with_name(path.stem + ".part.onnx")
+    try:
+        with torch.no_grad():
+            try:
+                torch.onnx.export(model, (dummy,), str(part), dynamo=False, **kwargs)
+            except TypeError:
+                torch.onnx.export(model, (dummy,), str(part), **kwargs)
+        onnx.checker.check_model(str(part))
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def preprocess_for_quant(src: Path, dst: Path) -> Path:
@@ -48,7 +55,10 @@ def preprocess_for_quant(src: Path, dst: Path) -> Path:
             from onnxruntime.quantization.shape_inference import quant_pre_process
         quant_pre_process(str(src), str(dst), skip_symbolic_shape=False)
         return Path(dst)
-    except Exception:
+    except Exception as exc:
+        # Sem o pré-processamento o grafo quantizado muda; o aviso evita que isso passe despercebido.
+        warnings.warn(f"quant_pre_process falhou ({exc!r}); quantizando o modelo sem pré-processamento.",
+                      RuntimeWarning, stacklevel=2)
         onnx.save(onnx.load(str(src)), str(dst))
         return Path(dst)
 
@@ -97,9 +107,17 @@ def quant_options(arm_b: dict) -> dict:
 def quantize_model(fp32_path: Path, out_path: Path, reader: CalibrationDataReader, arm_b: dict) -> None:
     """Quantiza o modelo ONNX FP32 com os dados de calibração do `reader`."""
     out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         pre = preprocess_for_quant(Path(fp32_path), Path(tmp) / "pre.onnx")
-        quantize_static(str(pre), str(out_path), reader, **quant_options(arm_b))
+        # Grava ao lado e renomeia no fim: uma interrupção não deixa um modelo pela metade que seria reaproveitado.
+        part = out_path.with_name(out_path.stem + ".part.onnx")
+        try:
+            quantize_static(str(pre), str(part), reader, **quant_options(arm_b))
+            onnx.checker.check_model(str(part))
+            os.replace(part, out_path)
+        finally:
+            part.unlink(missing_ok=True)
 
 
 def make_session(path: Path, mode: str, threads: int, save_optimized: Path | None = None) -> ort.InferenceSession:

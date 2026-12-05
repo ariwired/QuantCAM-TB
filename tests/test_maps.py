@@ -7,7 +7,7 @@ from skimage.metrics import structural_similarity
 
 from quantcam.cam import compute_cams, grad_cam
 from quantcam.data import _scale_box
-from quantcam.faithfulness import deletion_insertion, random_maps
+from quantcam.faithfulness import deletion_insertion, faithfulness_long, random_maps
 from quantcam.fakequant import calibrate, prepare_fakequant
 from quantcam.metrics_maps import (border_fraction, localization, mask_iou, similarity, ssim, top_mask,
                                    upsample_maps)
@@ -112,3 +112,12 @@ def test_faithfulness_oracle(array_store):
     rnd = deletion_insertion(RegionModel(), array_store, ids, random_maps(6, (8, 8), 0), 10, 2.0, 32, "cpu", 32)
     assert good["del_auc"].mean() < rnd["del_auc"].mean()
     assert good["ins_auc"].mean() > rnd["ins_auc"].mean()
+
+
+def test_faithfulness_long_table_names_metrics_by_source():
+    res = {"del_auc": np.array([0.1, 0.2]), "ins_auc": np.array([0.8, 0.9])}
+    df = faithfulness_long("m_A_minmax32_r0", ["a", "b"], res, "_fp32_model")
+    assert list(df.columns) == ["run_id", "image_id", "metric", "value"]
+    assert set(df["metric"]) == {"del_auc_fp32_model", "ins_auc_fp32_model"}
+    assert df.loc[df["metric"] == "ins_auc_fp32_model", "value"].tolist() == [0.8, 0.9]
+    assert set(faithfulness_long("r", ["a", "b"], res)["metric"]) == {"del_auc", "ins_auc"}

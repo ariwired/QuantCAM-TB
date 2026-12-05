@@ -90,6 +90,26 @@ python scripts/99_bundle.py --stage final
 
 **Envie** o `.zip` final. Não rode `11_external.py` uma segunda vez.
 
+## Complemento da rodada 3 (código de 01/12/2026, cerca de 2 h)
+
+Atualize o código como na rodada 2 e rode, na mesma pasta do projeto, com o mesmo `runs/`:
+
+```powershell
+python scripts/sonda_saturacao_int8.py
+python scripts/09_faithfulness.py --config configs/minimo.yaml
+python scripts/12_stats.py --config configs/minimo.yaml
+python scripts/99_bundle.py --stage final
+```
+
+- A sonda testa o núcleo INT8 do ONNX Runtime nesta CPU e leva segundos. Copie a saída dela inteira na mensagem;
+  "SATURAÇÃO" com código de saída 1 é um resultado esperado, não um erro.
+- O 09 não refaz o que já terminou: calcula só os mapas INT8 avaliados no modelo FP32 (marcador
+  `DONE_fp32_model`). Não use `--force`.
+- Nada aqui roda o teste externo de novo. O 12 passa a gravar também `report/dominio_externo.csv`, um
+  diagnóstico do teste externo feito só com as predições e os manifestos que já existem (PREREGISTRO §10, item 7).
+
+**Envie** o novo `.zip` final.
+
 ## Se der erro
 
 - Não apague nada em `runs/` e não mude código.

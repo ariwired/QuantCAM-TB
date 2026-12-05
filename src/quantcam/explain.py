@@ -37,9 +37,15 @@ def explain_model(cfg: dict, runs, arch: str, seed: int, store, ids: list[str], 
         mark(d, marker, {"n": len(ids)})
 
     base = fp32_run_id(arch, seed)
-    first = ids[:min(len(ids), batch)]
-    c1, _ = compute_cams(model, layer, store, first, batch, device)
-    c2, _ = compute_cams(model, layer, store, first, batch, device)
+
+    def twice(b):
+        first = ids[:min(len(ids), b)]
+        return (compute_cams(model, layer, store, first, b, device)[0],
+                compute_cams(model, layer, store, first, b, device)[0])
+
+    # Mesma proteção contra falta de memória dos mapas; as duas passadas usam sempre o mesmo lote.
+    c1, c2 = with_oom_retry(twice, batch, logger)
+    first = ids[:len(c1)]
     checks["deterministic"] = bool(np.array_equal(c1, c2))
     checks["max_repeat_diff"] = float(np.max(np.abs(c1.astype(np.float32) - c2.astype(np.float32)))) if len(first) else 0.0
     run(base, model, layer)

@@ -12,10 +12,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -26,7 +22,8 @@ from quantcam.io import cache_dir, fp32_run_id, int8_run_id, load_maps, read_jso
 from quantcam.layout import (arm_a_configs, arm_a_dir, arm_b_configs, arm_b_dir, arm_b_models_dir, fp32_dir,
                              load_explain_set, load_threshold, maps_dir, tables_dir)
 from quantcam.metrics_maps import upsample_maps
-from quantcam.stats import (delta_auroc_ci, holm, iev, mannwhitney, median_ci, median_diff_ci, wilcoxon_paired)
+from quantcam.stats import (delta_auroc_ci, holm, iev, mannwhitney, mean_diff_ci, median_ci, median_diff_ci,
+                            significance_by_direction, wilcoxon_paired)
 
 RUN_RE = re.compile(r"^(?P<arch>.+?)_s(?P<seed>\d+)(?:_(?P<arm>A|Bemul|Breal)_minmax(?P<key>[^_]+)_r(?P<rep>\d+)|_(?P<r3>R3))?$")
 
@@ -227,12 +224,17 @@ def p4_table(cfg, runs) -> tuple[pd.DataFrame, pd.DataFrame]:
             strata = [("todas", fp.index)]
             if terc is not None:
                 strata += [(f"area_{t}", terc.index[terc == t].intersection(fp.index)) for t in terc.cat.categories]
+            # No acerto do pico (0/1 por execução) a diferença de medianas sai 0 [0; 0]; o efeito é a
+            # diferença de proporções. O Wilcoxon sobre diferenças só de ±1 equivale ao teste do sinal (McNemar).
+            binary = metric == "hit"
+            effect_ci = mean_diff_ci if binary else median_diff_ci
             for name, idx in strata:
                 x, y = fp.loc[idx].to_numpy(), q.loc[idx].to_numpy()
                 rows.append({"hypothesis": "P4", "arch": arch, "key": key, "metric": metric, "stratum": name,
                              "mean_fp32": float(np.nanmean(x)), "mean_int8": float(np.nanmean(y)),
-                             "mean_diff": float(np.nanmean(y - x)), **median_diff_ci(x, y, cfg["bootstrap"], 23),
-                             "p_wilcoxon": wilcoxon_paired(x, y)})
+                             "mean_diff": float(np.nanmean(y - x)),
+                             "effect": "diferenca_de_medias" if binary else "diferenca_de_medianas",
+                             **effect_ci(x, y, cfg["bootstrap"], 23), "p_wilcoxon": wilcoxon_paired(x, y)})
     df = pd.DataFrame(rows)
     if len(df):
         df["p_holm"] = holm(df["p_wilcoxon"])
@@ -249,9 +251,9 @@ def p5_table(cfg, pim) -> pd.DataFrame:
             ext = 1 - g[g["dataset"] == ds]["value"]
             if not len(ext) or not len(internal):
                 continue
+            med_int, med_ext = float(np.nanmedian(internal)), float(np.nanmedian(ext))
             rows.append({"hypothesis": "P5", "arch": arch, "key": key, "external": ds,
-                         "median_1mr_internal": float(np.nanmedian(internal)),
-                         "median_1mr_external": float(np.nanmedian(ext)),
+                         "median_1mr_internal": med_int, "median_1mr_external": med_ext, "diff": med_ext - med_int,
                          "p_mannwhitney": mannwhitney(internal, ext)})
     df = pd.DataFrame(rows)
     if len(df):
@@ -291,26 +293,48 @@ def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
 
 
 def faithfulness_summary(cfg, runs) -> pd.DataFrame:
-    """Deleção e inserção: FP32 contra aleatório e FP32 contra INT8."""
+    """Deleção e inserção: FP32 contra aleatório, FP32 contra INT8 e, quando calculada pelo estágio 09,
+    FP32 contra INT8 com os dois mapas avaliados no modelo FP32.
+
+    Cada modelo com o próprio mapa (`FP32_vs_INT8`) mistura a qualidade do mapa com a reação de cada modelo
+    à imagem borrada; avaliar os dois mapas no mesmo modelo (`FP32_vs_INT8_modelo_FP32`) isola o mapa.
+    Tudo sai para todas as imagens e separado por classe verdadeira, porque nas imagens sem TB a
+    probabilidade de TB já parte de perto de zero e a curva mede pouco além da reação ao borramento.
+    Em `FP32_vs_aleatorio`, `mean_a` é o mapa aleatório e `mean_b` o FP32 (diferença = FP32 − aleatório), como
+    nas tabelas da rodada 3; nas demais comparações, `mean_a` é o FP32.
+    """
     f = read_opt(tables_dir(runs) / "faithfulness_internal.csv.gz")
     if not len(f):
         return pd.DataFrame()
     info = pd.DataFrame([parse_run(r) | {"run_id": r} for r in f["run_id"].unique()])
     f = f.merge(info, on="run_id")
     pim = f.groupby(["arch", "arm", "key", "metric", "image_id"])["value"].mean().reset_index()
+    label = load_explain_set(runs, "internal").set_index("image_id")["label"]
+    classes = {"todas": None, "tb": 1, "nao_tb": 0}
     rows = []
+
+    def add(arch, metric, key, comparison, a, b, seed, classe):
+        rows.append({"arch": arch, "metric": metric, "key": key, "comparison": comparison, "classe": classe,
+                     "mean_a": float(a.mean()), "mean_b": float(b.mean()),
+                     **median_diff_ci(a, b, cfg["bootstrap"], seed), "p_wilcoxon": wilcoxon_paired(a, b)})
+
+    def series(arch, arm, metric, key=None):
+        sel = (pim["arch"] == arch) & (pim["arm"] == arm) & (pim["metric"] == metric)
+        if key is not None:
+            sel &= pim["key"] == key
+        return pim[sel].set_index("image_id")["value"]
+
     for (arch, metric), g in pim[pim["metric"].isin(["del_auc", "ins_auc"])].groupby(["arch", "metric"]):
-        fp = g[g["arm"] == "FP32"].set_index("image_id")["value"]
-        rnd = pim[(pim["arch"] == arch) & (pim["metric"] == f"{metric}_random")].set_index("image_id")["value"]
-        rows.append({"arch": arch, "metric": metric, "key": "", "comparison": "FP32_vs_aleatorio",
-                     "mean_a": float(rnd.mean()), "mean_b": float(fp.mean()),
-                     **median_diff_ci(rnd.loc[fp.index], fp, cfg["bootstrap"], 29),
-                     "p_wilcoxon": wilcoxon_paired(rnd.loc[fp.index], fp)})
-        for key, gq in g[g["arm"] == "A"].groupby("key"):
-            q = gq.set_index("image_id")["value"].loc[fp.index]
-            rows.append({"arch": arch, "metric": metric, "key": key, "comparison": "FP32_vs_INT8",
-                         "mean_a": float(fp.mean()), "mean_b": float(q.mean()),
-                         **median_diff_ci(fp, q, cfg["bootstrap"], 31), "p_wilcoxon": wilcoxon_paired(fp, q)})
+        fp_all = series(arch, "FP32", metric)
+        for classe, lab in classes.items():
+            fp = fp_all if lab is None else fp_all[fp_all.index.map(label) == lab]
+            rnd = pim[(pim["arch"] == arch) & (pim["metric"] == f"{metric}_random")].set_index("image_id")["value"]
+            add(arch, metric, "", "FP32_vs_aleatorio", rnd.loc[fp.index], fp, 29, classe)
+            for key in sorted(g.loc[g["arm"] == "A", "key"].unique()):
+                add(arch, metric, key, "FP32_vs_INT8", fp, series(arch, "A", metric, key).loc[fp.index], 31, classe)
+                same = series(arch, "A", f"{metric}_fp32_model", key)
+                if len(same):
+                    add(arch, metric, key, "FP32_vs_INT8_modelo_FP32", fp, same.loc[fp.index], 41, classe)
     return pd.DataFrame(rows)
 
 
@@ -339,6 +363,48 @@ def sanity_summary(runs) -> pd.DataFrame:
     return s.groupby(["arch", "model", "step", "block", "metric"])["value"].median().reset_index(name="median")
 
 
+def _corr(a, b) -> float:
+    """Correlação de Pearson; NaN quando uma das séries é constante ou tem menos de 3 valores."""
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    if a.size < 3 or np.std(a) == 0 or np.std(b) == 0:
+        return float("nan")
+    return float(np.corrcoef(a, b)[0, 1])
+
+
+def domain_shift_table(runs, preds) -> pd.DataFrame:
+    """Diagnóstico de mudança de domínio dos modelos FP32, por arquitetura e base (interna e externas).
+
+    Junta o logit médio das sementes de cada imagem às propriedades gravadas pelo estágio 02
+    (`manifests/bit_depths.csv`): a faixa de intensidade da imagem reduzida (`out_range`) e a proporção
+    altura/largura da original, que o redimensionamento para quadrado distorce. `auroc_faixa` é a AUROC da
+    faixa sozinha como preditor de TB: quando ela separa as classes na base de treino e o logit a acompanha,
+    o modelo pode ter aprendido um atalho de aquisição, que nas bases externas pode inverter de sentido.
+    Não refaz nenhuma predição; só reorganiza o que os estágios 05 e 11 já gravaram.
+    """
+    path = runs / "manifests" / "bit_depths.csv"
+    fp = preds[preds["arm"] == "FP32"] if len(preds) else preds
+    if not path.exists() or not len(fp):
+        return pd.DataFrame()
+    info = pd.read_csv(path, usecols=["image_id", "out_range", "orig_shape"])
+    hw = info["orig_shape"].str.split("x", expand=True).astype(float)
+    info["aspecto"] = hw[0] / hw[1]
+    per_image = (fp.groupby(["arch", "dataset", "image_id", "label"])["logit"].mean().reset_index()
+                 .merge(info, on="image_id", how="inner"))
+    rows = []
+    for (arch, ds), g in per_image.groupby(["arch", "dataset"]):
+        y = g["label"].to_numpy()
+        rows.append({"arch": arch, "dataset": ds, "n": int(len(g)), "n_tb": int(y.sum()),
+                     "auroc_fp32": auroc(y, g["logit"]), "auroc_faixa": auroc(y, g["out_range"]),
+                     "logit_medio_tb": float(g.loc[y == 1, "logit"].mean()),
+                     "logit_medio_nao_tb": float(g.loc[y == 0, "logit"].mean()),
+                     "faixa_mediana_tb": float(g.loc[y == 1, "out_range"].median()),
+                     "faixa_mediana_nao_tb": float(g.loc[y == 0, "out_range"].median()),
+                     "corr_logit_faixa": _corr(g["logit"], g["out_range"]),
+                     "corr_logit_aspecto": _corr(g["logit"], g["aspecto"]),
+                     "n_retrato": int((g["aspecto"] > 1).sum()), "n_paisagem": int((g["aspecto"] < 1).sum())})
+    return pd.DataFrame(rows)
+
+
 def arm_check(cfg, runs) -> pd.DataFrame:
     """Tabela da verificação entre braços a partir dos `agreement.json`."""
     rows = []
@@ -358,7 +424,15 @@ def arm_check(cfg, runs) -> pd.DataFrame:
 
 
 def figure(cfg, runs, out: Path) -> list[str]:
-    """Figura de exemplos: 6 TB com caixa sorteadas com semente fixa, FP32 e INT8 lado a lado."""
+    """Figura de exemplos: 6 TB com caixa sorteadas com semente fixa, FP32 e INT8 lado a lado.
+
+    O `pyplot` é importado aqui, e não no topo, para que as tabelas possam ser geradas e testadas sem ele.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     explain = load_explain_set(runs, "internal")
     tb = explain[(explain["label"] == 1) & (explain["boxes"] != "[]")].sort_values("image_id")
     if not len(tb):
@@ -412,7 +486,7 @@ def cite(table: str, df: pd.DataFrame, mask) -> tuple[pd.Series | None, str]:
     return df.loc[i], f"{table}, linha {i + 2}"
 
 
-def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5) -> str:
+def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5, dom=None) -> str:
     """Texto do resumo com os números principais e a linha de origem de cada um."""
     lines = ["# Resumo dos resultados", "",
              "Cada número aponta para o arquivo em `runs/report/` e a linha (contando o cabeçalho como linha 1).", ""]
@@ -438,15 +512,43 @@ def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5) -> str:
                               & (iev_t["reference"] == refname)) if len(iev_t) else (None, "")
                 if r is not None:
                     lines.append(f"- IEV contra {refname} ({key}): {r['iev']:.3f} [{r['lo']:.3f}; {r['hi']:.3f}], "
-                                 f"instável: {r['unstable']} ({ref})")
+                                 f"{IEV_READING.get(r.get('reading'), 'leitura indefinida')} ({ref})")
         lines.append("")
     lines += ["## Testes", "",
-              f"- P2: {int((p2['p_holm'] < 0.05).sum()) if len(p2) else 0} de {len(p2)} comparações com p de Holm < 0,05 (p2_testes.csv)",
-              f"- P3: {int((p3['p_holm'] < 0.05).sum()) if len(p3) else 0} de {len(p3)} contrastes com p de Holm < 0,05 (p3_testes.csv)",
-              f"- P4: {int((p4['p_holm'] < 0.05).sum()) if len(p4) else 0} de {len(p4)} comparações com p de Holm < 0,05 (p4_testes.csv)",
-              f"- P5: {int((p5['p_holm'] < 0.05).sum()) if len(p5) else 0} de {len(p5)} comparações com p de Holm < 0,05 (p5_testes.csv)",
-              ""]
+              "Testes bilaterais; cada linha separa os significativos pelo sentido do efeito.", ""]
+    for name, d in (("P2", p2), ("P3", p3), ("P4", p4), ("P5", p5)):
+        col, first_sign, first, second = TEST_DIRECTIONS[name]
+        c = significance_by_direction(d["p_holm"], d[col]) if len(d) else {"n": 0, "sig_pos": 0, "sig_neg": 0}
+        n1, n2 = (c["sig_pos"], c["sig_neg"]) if first_sign > 0 else (c["sig_neg"], c["sig_pos"])
+        lines.append(f"- {name}: {n1 + n2} de {c['n']} com p de Holm < 0,05 ({n1} {first}, {n2} {second}) "
+                     f"({name.lower()}_testes.csv)")
+    lines.append("")
+    if dom is not None and len(dom):
+        lines += ["## Teste externo e mudança de domínio", "",
+                  "Diagnóstico acrescentado depois da rodada 3 (PREREGISTRO §10); não altera o pré-processamento "
+                  "externo. AUROC FP32 calculada sobre o logit médio das sementes. "
+                  "AUROC da faixa de intensidade sozinha longe de 0,5 indica que ela separa as classes "
+                  "naquela base; se o sentido se inverte entre a base interna e a externa e o logit acompanha a "
+                  "faixa, o modelo pode ter aprendido um atalho de aquisição.", ""]
+        for r in dom.itertuples():
+            lines.append(f"- {r.arch}, {r.dataset}: AUROC FP32 {r.auroc_fp32:.3f}; só a faixa de intensidade "
+                         f"{r.auroc_faixa:.3f}; correlação logit × faixa {r.corr_logit_faixa:.2f} "
+                         f"(dominio_externo.csv)")
+        lines.append("")
     return "\n".join(lines)
+
+
+IEV_READING = {"instavel": "INT8 menos estável que a referência (instável)",
+               "mais_estavel": "INT8 mais estável que a referência",
+               "indistinguivel": "indistinguível da referência"}
+
+TEST_DIRECTIONS = {
+    # hipótese: (coluna do efeito, sinal listado primeiro, texto desse sinal, texto do sinal oposto)
+    "P2": ("diff", -1, "com o INT8 mais estável que a referência", "menos estável"),
+    "P3": ("diff", +1, "com a segunda calibração menos estável que a primeira", "mais estável"),
+    "P4": ("mean_diff", -1, "com o INT8 localizando pior que o FP32", "melhor"),
+    "P5": ("diff", +1, "com o externo menos estável que o interno", "mais estável"),
+}
 
 
 def main():
@@ -470,11 +572,11 @@ def main():
               "p4_testes.csv": p4, "localizacao_resumo.csv": loc_sum, "p5_testes.csv": p5,
               "estratos.csv": strata_table(cfg, sim, preds, runs), "fidelidade.csv": faithfulness_summary(cfg, runs),
               "bordas.csv": borders_summary(cfg, runs), "sanidade.csv": sanity_summary(runs),
-              "verificacao_bracos.csv": arm_check(cfg, runs)}
+              "verificacao_bracos.csv": arm_check(cfg, runs), "dominio_externo.csv": domain_shift_table(runs, preds)}
     for name, df in tables.items():
         write_csv(df, out / name)
     figs = figure(cfg, runs, out / "figuras")
-    text = resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5)
+    text = resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5, tables["dominio_externo.csv"])
     if cfg.get("smoke"):
         text = "# SMOKE: números do ensaio, sem valor de resultado\n\n" + text
     (out / "resumo.md").write_text(text, encoding="utf-8")

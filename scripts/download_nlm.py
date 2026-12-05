@@ -53,7 +53,8 @@ def abrir(url, tentativas=3):
 def listar(pasta_url):
     html = abrir(pasta_url + "index.html").decode("utf-8", "ignore")
     arquivos, pastas = set(), set()
-    for href in re.findall(r'href="([^"]+)"', html):
+    # O servidor da NLM usa aspas simples ou duplas no href, conforme a pasta.
+    for href in re.findall(r"""href=['"]([^'"]+)['"]""", html):
         url = urllib.parse.urljoin(pasta_url + "index.html", href)
         if not url.startswith(pasta_url):
             continue  

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from quantcam import cli
 from quantcam.data import ImageStore, load_manifest
 from quantcam.explain import explain_model
-from quantcam.io import cache_dir, mark, write_json
+from quantcam.io import cache_dir, clear_markers, mark, write_json
 from quantcam.layout import fp32_runs, load_explain_set
 from quantcam.seed import set_fp32_strict
 
@@ -22,6 +22,8 @@ def main():
     store = ImageStore(cache_dir(cfg), man, ["tbx11k"])
     ids = load_explain_set(runs, "internal")["image_id"].tolist()
     ctrl = cli.stage_dir(runs, "08_explain_internal")
+    # A verificação é refeita por inteiro abaixo; um CHECK de execução anterior não pode sobrar.
+    clear_markers(ctrl)
     checks = {}
     for arch, seed in fp32_runs(cfg):
         checks[f"{arch}_s{seed}"] = explain_model(cfg, runs, arch, seed, store, ids, "internal", device, logger, args.force)

@@ -44,6 +44,22 @@ def median_diff_ci(x, y, reps: int, seed: int) -> dict:
     return {"diff": float(np.median(y) - np.median(x)), "lo": lo, "hi": hi, "n": int(x.size)}
 
 
+def mean_diff_ci(x, y, reps: int, seed: int) -> dict:
+    """Diferença de médias (y − x), pareada por imagem, com intervalo por bootstrap.
+
+    Usada no acerto do pico (0/1, ou fração de sementes): ali a diferença de medianas é quase sempre
+    0 [0; 0] e não descreve o efeito, enquanto a diferença de médias é a diferença de proporções.
+    """
+    x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+    ok = np.isfinite(x) & np.isfinite(y)
+    d = y[ok] - x[ok]
+    if d.size == 0:
+        return {"diff": float("nan"), "lo": float("nan"), "hi": float("nan"), "n": 0}
+    boot = d[bootstrap_indices(d.size, reps, seed)].mean(axis=1)
+    lo, hi = _ci(boot)
+    return {"diff": float(d.mean()), "lo": lo, "hi": hi, "n": int(d.size)}
+
+
 def ratio_of_medians_ci(num, den, reps: int, seed: int) -> dict:
     """Razão de medianas (num / den), pareada por imagem, com intervalo por bootstrap (usada no IEV)."""
     num, den = np.asarray(num, np.float64), np.asarray(den, np.float64)
@@ -61,10 +77,18 @@ def ratio_of_medians_ci(num, den, reps: int, seed: int) -> dict:
 def iev(dist_fp32_int8, dist_reference, reps: int, seed: int) -> dict:
     """IEV = mediana de (1 − Pearson) FP32 × INT8 dividida pela mesma mediana na referência de ruído.
 
-    As entradas já são (1 − Pearson) por imagem, alinhadas. O mapa é instável quando o intervalo exclui 1.
+    As entradas já são (1 − Pearson) por imagem, alinhadas. A leitura é unilateral: instável quando o
+    intervalo fica todo acima de 1 (o INT8 muda o mapa mais que a referência), mais estável quando fica
+    todo abaixo de 1 (muda menos) e indistinguível quando contém 1. O pré-registro (seção 7) dizia
+    "exclui 1", o que rotulava como instável também o caso abaixo de 1; a correção está declarada na
+    seção 10 do pré-registro e não altera o IEV nem o intervalo.
     """
     out = ratio_of_medians_ci(dist_fp32_int8, dist_reference, reps, seed)
-    out["unstable"] = bool(np.isfinite(out["lo"]) and (out["lo"] > 1 or out["hi"] < 1))
+    finite = bool(np.isfinite(out["lo"]) and np.isfinite(out["hi"]))
+    out["unstable"] = finite and out["lo"] > 1
+    out["more_stable"] = finite and out["hi"] < 1
+    out["reading"] = ("instavel" if out["unstable"] else "mais_estavel" if out["more_stable"]
+                      else "indistinguivel" if finite else "indefinido")
     return out
 
 
@@ -103,6 +127,15 @@ def holm(pvalues) -> np.ndarray:
         running = max(running, min(1.0, (m - rank) * p[i]))
         out[i] = running
     return out
+
+
+def significance_by_direction(p_adjusted, effect, alpha: float = 0.05) -> dict:
+    """Contagem de testes significativos por sentido do efeito (positivo ou negativo) e não significativos."""
+    p = np.asarray(p_adjusted, np.float64)
+    e = np.asarray(effect, np.float64)
+    sig = np.isfinite(p) & (p < alpha)
+    return {"n": int(p.size), "sig_pos": int((sig & (e > 0)).sum()), "sig_neg": int((sig & (e < 0)).sum()),
+            "ns": int((~sig).sum())}
 
 
 def delta_auroc_ci(y, fp32_scores: list, int8_scores: list, reps: int, seed: int) -> dict:
