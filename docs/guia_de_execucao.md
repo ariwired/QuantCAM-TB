@@ -103,7 +103,7 @@ python scripts/99_bundle.py --stage final
 - O 09 não refaz o que já terminou: calcula só os mapas INT8 avaliados no modelo FP32 (marcador
   `DONE_fp32_model`). Não use `--force`.
 - Nada aqui roda o teste externo de novo. O 12 passa a gravar também `report/dominio_externo.csv`, um
-  diagnóstico do teste externo feito só com as predições e os manifestos que já existem (PREREGISTRO §10, item 7).
+  diagnóstico do teste externo feito só com as predições e os manifestos que já existem.
 
 **Envie** o novo `.zip` final.
 

@@ -22,17 +22,17 @@ O protótipo é o pipeline deste repositório. Ele treina os modelos de triagem,
 | O INT8 ainda separa quem tem tuberculose? | variação da AUROC, com margem de 0,01, em 90 modelos INT8 por rede (3 sementes × 6 tipos de amostra de calibração × 5 sorteios) | ficaram na margem 85 dos 90 da ResNet-50 e 7 dos 90 da MobileNetV2 |
 | O limiar de triagem continua valendo? | sensibilidade no limiar fixado no FP32 | caiu de cerca de 0,87 para medianas de 0,61 a 0,77 na ResNet-50 e de 0,03 a 0,50 na MobileNetV2, conforme a amostra de calibração. Refeito em metade da validação e testado na outra, voltou a 0,89, com especificidade mediana de 0,99 na ResNet-50 e 0,89 na MobileNetV2 (análise exploratória) |
 | O mapa mudou mais do que já mudaria sem quantizar? | índice de excesso de variação (IEV) | mudou mais que entre amostras de calibração e menos que entre sementes de treino (na MobileNetV2 com a amostra balanceada, sem diferença clara em relação às sementes). Só nas 200 imagens com tuberculose, essa mesma configuração mudou o mapa mais que a troca de semente (IEV de 1,38; análise exploratória) |
-| A simulação vale para o processador de destino? | o mesmo INT8 no ONNX Runtime, em modo emulado (arredonda, mas calcula em ponto flutuante) e real (calcula em INT8) | o emulado acompanhou a simulação (correlação de 0,974 a 0,999), embora 3 das 18 verificações tenham falhado no critério registrado; o real, numa CPU sem VNNI (instruções próprias para INT8), não acompanhou (0,56 a 0,87) |
+| A simulação vale para o processador de destino? | o mesmo INT8 no ONNX Runtime, em modo emulado (arredonda, mas calcula em ponto flutuante) e real (calcula em INT8) | o emulado acompanhou a simulação (correlação de 0,974 a 0,999), embora 3 das 18 verificações tenham falhado no critério de concordância; o real, numa CPU sem VNNI (instruções próprias para INT8), não acompanhou (0,56 a 0,87) |
 
 A calibração da quantização, que é outra coisa, passa algumas imagens pelo modelo para medir a faixa de valores das ativações. A mudança entre dois mapas é 1 menos a correlação de Pearson entre eles. O IEV divide a mudança entre FP32 e INT8 pela que o mesmo mapa sofre por outro motivo: outra semente de treino (R1), outra amostra de calibração (R2) ou ruído leve na imagem (R3). Acima de 1, o INT8 muda o mapa mais que a referência.
 
-Para quem implanta, o estudo indica rever o limiar depois de quantizar e validar o modelo no processador em que ele vai rodar. A diferença do modo real vem da saturação de somas em 16 bits nas CPUs x86-64 sem VNNI, limitação documentada pelo ONNX Runtime (2026). Com os mesmos pesos e o mesmo código, numa CPU sem essa saturação, os dois modos concordaram (correlação de pelo menos 0,999; [PREREGISTRO.md](PREREGISTRO.md), seção 10). Para testar uma CPU em segundos, sem dados nem modelo, rode `python scripts/sonda_saturacao_int8.py`: o código de saída é 0 sem saturação, 1 com saturação e 2 se o núcleo INT8 não foi usado.
+Para quem implanta, o estudo indica rever o limiar depois de quantizar e validar o modelo no processador em que ele vai rodar. A diferença do modo real vem da saturação de somas em 16 bits nas CPUs x86-64 sem VNNI, limitação documentada pelo ONNX Runtime (2026). Com os mesmos pesos e o mesmo código, numa CPU sem essa saturação, os dois modos concordaram (correlação de pelo menos 0,999). Para testar uma CPU em segundos, sem dados nem modelo, rode `python scripts/sonda_saturacao_int8.py`: o código de saída é 0 sem saturação, 1 com saturação e 2 se o núcleo INT8 não foi usado.
 
 Esses resultados têm limites. Dois modelos FP32 igualmente bons, de sementes diferentes, já deram mapas pouco parecidos (correlação mediana de 0,26 na ResNet-50), então mudar menos que isso não garante a explicação. A localização é fraca já no FP32: o pico do mapa cai na lesão em 40%, 1% e 30% das imagens nas três sementes da ResNet-50 e em 10% na média da MobileNetV2, o mesmo que um ponto ao acaso, porque as caixas ocupam em média 9,8% da imagem. No teste externo, o próprio FP32 não generalizou: na ResNet-50, a AUROC por semente ficou entre 0,32 e 0,48 em Shenzhen, provavelmente por um atalho de aquisição das imagens. O código serve para avaliar modelos, e não para diagnosticar pacientes.
 
 ## Arquitetura
 
-![Arquitetura do QuantCAM-TB em quatro etapas: dados, treino FP32, quantização INT8 em dois braços e avaliação das hipóteses P1 a P5; embaixo, o protocolo e a estatística fixados antes do primeiro treino completo](docs/figuras/arquitetura.png)
+![Arquitetura do QuantCAM-TB em quatro etapas: dados, treino FP32, quantização INT8 em dois braços e avaliação das hipóteses P1 a P5; embaixo, o protocolo do estudo, com as hipóteses e a estatística](docs/figuras/arquitetura.png)
 
 A "seção 4" citada na figura é a de Resultados do artigo; o atalho de aquisição está resumido acima, no fim de "O que o protótipo resolve". A figura liga a calibração ao braço A, mas o braço B usa as mesmas amostras.
 
@@ -41,7 +41,26 @@ A "seção 4" citada na figura é a de Resultados do artigo; o atalho de aquisi�
 3. Quantização INT8. A calibração usa o mínimo e o máximo das ativações em amostras aleatórias de 32, 128 e 512 imagens e em amostras de 32 com composição fixa (só sem tuberculose, só com tuberculose e balanceada). O braço A simula o INT8 em PyTorch e mantém o gradiente, o que permite calcular o Grad-CAM. O braço B executa o mesmo INT8 no ONNX Runtime, em CPU, para uma amostra de cada tamanho, e só devolve as saídas.
 4. Avaliação. Mede discriminação (P1), similaridade dos mapas (P2 e P3), localização e fidelidade (P4) e teste externo (P5).
 
-As hipóteses, as métricas e os critérios foram registrados em [PREREGISTRO.md](PREREGISTRO.md) antes do primeiro treino completo. Antes do registro houve só um piloto da ResNet-50 em FP32, de 3 épocas, para medir a velocidade; ele não entra em nenhum resultado. A seção 10 do mesmo arquivo declara os desvios feitos depois e as análises exploratórias. Uma delas trata da semente: nos modelos publicados, os pesos iniciais da última camada não seguem a semente, e por isso um novo treino não repete os mesmos números com exatidão.
+As hipóteses testadas são cinco:
+
+| | Previsão | Resultado |
+| --- | --- | --- |
+| P1 | A queda de AUROC no INT8 fica abaixo de 0,01 na maioria das arquiteturas | só valeu na ResNet-50 |
+| P2 | O mapa muda além da variação entre sementes, mesmo com AUROC preservada | refutada na ResNet-50; na MobileNetV2, a premissa de AUROC preservada não vale |
+| P3 | Tamanho e composição da amostra de calibração mudam o mapa além da variação entre repetições | confirmada |
+| P4 | A localização muda menos que o mapa, e mais em lesões pequenas | inconclusiva quanto ao tamanho da lesão |
+| P5 | A instabilidade é maior nas bases externas | inconclusiva, porque o FP32 não generalizou |
+
+### Decisões tomadas depois dos resultados
+
+Nenhuma delas muda um IEV, um intervalo ou um valor p já calculado, mas todas importam para ler os números:
+
+- Leitura do IEV. A regra inicial chamava de instável todo IEV com intervalo que excluísse 1, inclusive abaixo de 1, que significa o contrário. A regra atual só chama de instável o intervalo todo acima de 1.
+- Resumo dos testes. Os testes são bilaterais e passaram a ser contados por sentido do efeito. No acerto do pico, o tamanho de efeito passou a ser a diferença de médias, porque a diferença de medianas era quase sempre zero.
+- Análises acrescentadas. O diagnóstico do teste externo, a fidelidade dos mapas INT8 no modelo FP32 e o estágio 13 não estavam no plano inicial.
+- Verificação entre os braços. As 3 falhas, todas da ResNet-50, foram aceitas por prazo antes do teste externo; a causa foi analisada depois.
+- Amostras de calibração repetidas. Os sorteios repetem imagens entre si (52% em média com 512 imagens e 37% só com tuberculose), o que infla o IEV contra R2.
+- Semente da última camada. Nos modelos publicados, os pesos iniciais dela não seguem a semente. O código atual corrige isso, e por isso um novo treino não repete os mesmos números com exatidão.
 
 ### Como as partes se comunicam
 
@@ -104,10 +123,20 @@ A TBX11K está na [página do projeto](https://mmcheng.net/tb/). `python scripts
 
 | Passo | Comando |
 | --- | --- |
-| 1. Ambiente, manifestos, cache e duplicatas | `python scripts/00_env_check.py --config configs/minimo.yaml` e, com o mesmo argumento, `01_manifests.py`, `02_cache.py` e `03_dedup.py`. Para conferir se os sorteios são os do estudo, compare `runs/manifests/prereg_hashes.json` com a seção 9 do [PREREGISTRO.md](PREREGISTRO.md) |
+| 1. Ambiente, manifestos, cache e duplicatas | `python scripts/00_env_check.py --config configs/minimo.yaml` e, com o mesmo argumento, `01_manifests.py`, `02_cache.py` e `03_dedup.py`. Para conferir se os sorteios são os do estudo, compare `runs/manifests/set_hashes.json` com os valores abaixo da tabela |
 | 2. Treino, quantização, mapas e estatística interna (uma noite numa RTX 5060) | `.\run_minimo.ps1` (no Linux, `bash run_minimo.sh`) |
 | 3. Teste externo, uma única vez, e relatório final | `python scripts/11_external.py --config configs/minimo.yaml` e `python scripts/12_stats.py --config configs/minimo.yaml`. Se o passo 2 terminar com `CHECK`, o `11_external.py` para; leia o motivo no arquivo indicado e, para seguir, acrescente `--accept-check "<motivo>"`. No estudo isso aconteceu, pelas 3 verificações que falharam |
 | 4. Análises exploratórias, opcional (não usa GPU) | `python scripts/13_exploratorio.py --config configs/minimo.yaml` |
+
+Hashes SHA-256 dos conjuntos do estudo, com 45 imagens excluídas por duplicata:
+
+```text
+explain_set.csv  029efc3c1f0e2febc668eb4b951cca3adc28edd8194b33246ac1f6e4a858c0a5
+calib_sets.csv   900d9db98b43b6ae453f7a968a199f631dc9a462d1a1578b0a413e46f9ea9230
+tbx11k.csv       bd71c3d13d34ca659d9f5429cb3968adbabd7e2e0ac6a410c698a2f383db76cb
+shenzhen.csv     64da301e7a22af273c6b2dce518a1db8b7934fd3398e0a568ad5f8e58031fb24
+montgomery.csv   c410cc4f4a445c392c967c5ab751a3a75ab6a7a48f2618433b4d87254e7e2cc6
+```
 
 O passo a passo em três rodadas, com o que conferir e o que fazer em caso de erro, está em [docs/guia_de_execucao.md](docs/guia_de_execucao.md).
 

@@ -1,4 +1,4 @@
-"""Estágio 13: análises exploratórias posteriores aos resultados (PREREGISTRO, seção 10).
+"""Estágio 13: análises exploratórias posteriores aos resultados.
 
 Lê predições e tabelas internas já gravadas e escreve em `runs/report/exploratorio/`: o ponto de operação com o
 limiar refeito no modelo INT8, o IEV por classe verdadeira, o acerto do pico de cada semente e a AUROC dentro de

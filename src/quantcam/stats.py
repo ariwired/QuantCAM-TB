@@ -80,9 +80,9 @@ def iev(dist_fp32_int8, dist_reference, reps: int, seed: int) -> dict:
 
     As entradas já são (1 − Pearson) por imagem, alinhadas. A leitura é unilateral: instável quando o
     intervalo fica todo acima de 1 (o INT8 muda o mapa mais que a referência), mais estável quando fica
-    todo abaixo de 1 (muda menos) e indistinguível quando contém 1. O pré-registro (seção 7) dizia
-    "exclui 1", o que rotulava como instável também o caso abaixo de 1; a correção está declarada na
-    seção 10 do pré-registro e não altera o IEV nem o intervalo.
+    todo abaixo de 1 (muda menos) e indistinguível quando contém 1. A primeira versão da
+    regra dizia "exclui 1", o que rotulava como instável também o caso abaixo de 1; ela foi trocada depois
+    dos primeiros resultados, sem alterar o IEV nem o intervalo.
     """
     out = ratio_of_medians_ci(dist_fp32_int8, dist_reference, reps, seed)
     finite = bool(np.isfinite(out["lo"]) and np.isfinite(out["hi"]))

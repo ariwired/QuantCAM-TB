@@ -145,7 +145,7 @@ def main():
     write_csv(explain, runs / "manifests" / "explain_set.csv")
     hashes_out = {f: file_digest(runs / "manifests" / f) for f in ("explain_set.csv", "calib_sets.csv",
                                                                     "tbx11k.csv", "shenzhen.csv", "montgomery.csv")}
-    write_json(runs / "manifests" / "prereg_hashes.json", hashes_out)
+    write_json(runs / "manifests" / "set_hashes.json", hashes_out)
     summary = {
         "pairs_by_status": flat(pairs.groupby(["group", "status"]).size().to_dict()) if len(pairs) else {},
         "excluded_total": int(man["excluded"].sum()),

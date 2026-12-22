@@ -537,7 +537,7 @@ def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5, dom=None) -> str:
     lines.append("")
     if dom is not None and len(dom):
         lines += ["## Teste externo e mudança de domínio", "",
-                  "Diagnóstico acrescentado depois da rodada 3 (PREREGISTRO §10); não altera o pré-processamento "
+                  "Diagnóstico acrescentado depois da rodada 3; não altera o pré-processamento "
                   "externo. AUROC FP32 calculada sobre o logit médio das sementes. "
                   "AUROC da faixa de intensidade sozinha longe de 0,5 indica que ela separa as classes "
                   "naquela base; se o sentido se inverte entre a base interna e a externa e o logit acompanha a "
