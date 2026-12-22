@@ -3,6 +3,7 @@ name = "quantcam"
 version = "0.1.0"
 description = "Estabilidade do Grad-CAM entre CNNs FP32 e INT8 na triagem de tuberculose"
 requires-python = ">=3.11,<3.13"
+license = { file = "LICENSE" }
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
