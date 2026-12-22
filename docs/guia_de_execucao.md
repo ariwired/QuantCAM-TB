@@ -11,7 +11,7 @@ Este guia é para quem quer rodar os experimentos. Não edite código nem config
 
 ## Instalação
 
-Descompacte o zip recebido (`quantcam-tb_<código>.zip`) em `D:\` e, no PowerShell:
+Descompacte o zip recebido (`codigo_quantcam-tb_<código>.zip`) em `D:\` e, no PowerShell:
 
 ```powershell
 cd D:\quantcam-tb
