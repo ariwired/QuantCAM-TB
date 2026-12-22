@@ -28,7 +28,7 @@ A calibração da quantização, que é outra coisa, passa algumas imagens pelo 
 
 Para quem implanta, o estudo indica rever o limiar depois de quantizar e validar o modelo no processador em que ele vai rodar. A diferença do modo real vem da saturação de somas em 16 bits nas CPUs x86-64 sem VNNI, limitação documentada pelo ONNX Runtime (2026). Com os mesmos pesos e o mesmo código, numa CPU sem essa saturação, os dois modos concordaram (correlação de pelo menos 0,999). Para testar uma CPU em segundos, sem dados nem modelo, rode `python scripts/sonda_saturacao_int8.py`: o código de saída é 0 sem saturação, 1 com saturação e 2 se o núcleo INT8 não foi usado.
 
-Esses resultados têm limites. Dois modelos FP32 igualmente bons, de sementes diferentes, já deram mapas pouco parecidos (correlação mediana de 0,26 na ResNet-50), então mudar menos que isso não garante a explicação. A localização é fraca já no FP32: o pico do mapa cai na lesão em 40%, 1% e 30% das imagens nas três sementes da ResNet-50 e em 10% na média da MobileNetV2, o mesmo que um ponto ao acaso, porque as caixas ocupam em média 9,8% da imagem. No teste externo, o próprio FP32 não generalizou: na ResNet-50, a AUROC por semente ficou entre 0,32 e 0,48 em Shenzhen, provavelmente por um atalho de aquisição das imagens. Também em Shenzhen, o IEV da MobileNetV2 contra a troca de semente passou de 1 em 5 das 6 calibrações (1,06 a 1,85). O atalho põe em dúvida a própria validação interna: dentro de cada quinto da faixa de intensidade a AUROC segue entre 0,97 e 1,00, ou seja, essa faixa sozinha não explica o resultado, mas outros traços da aquisição ainda podem pesar. Por fim, os intervalos e os testes tomam as imagens como unidades e não incluem a variação entre as três sementes, o que superestima a certeza. O código serve para avaliar modelos, e não para diagnosticar pacientes.
+Esses resultados têm limites. Dois modelos FP32 igualmente bons, de sementes diferentes, já deram mapas pouco parecidos (correlação mediana de 0,26 na ResNet-50), então mudar menos que isso não garante a explicação. A localização é fraca já no FP32: o pico do mapa cai na lesão em 40%, 1% e 30% das imagens nas três sementes da ResNet-50 e em 10% na média da MobileNetV2, o mesmo que um ponto ao acaso, porque as caixas ocupam em média 9,8% da imagem. No teste externo, o próprio FP32 não generalizou: em Shenzhen, a AUROC por semente ficou entre 0,32 e 0,48 na ResNet-50 e entre 0,48 e 0,83 na MobileNetV2; em Montgomery, entre 0,56 e 0,74 nas duas. Na ResNet-50, a causa provável é um atalho de aquisição das imagens: o escore acompanha a faixa de intensidade, que separa as classes na TBX11K e se inverte em Shenzhen. Na MobileNetV2, essa relação não apareceu. Também em Shenzhen, o IEV da MobileNetV2 contra a troca de semente passou de 1 em 5 das 6 calibrações (1,06 a 1,85). O atalho põe em dúvida a própria validação interna: dentro de cada quinto da faixa de intensidade a AUROC segue entre 0,97 e 1,00, ou seja, essa faixa sozinha não explica o resultado, mas outros traços da aquisição ainda podem pesar. Por fim, os intervalos e os testes tomam as imagens como unidades e não incluem a variação entre as três sementes, o que superestima a certeza. O código serve para avaliar modelos, e não para diagnosticar pacientes.
 
 ## Arquitetura
 
@@ -112,6 +112,8 @@ O treino, a quantização e os mapas do estudo rodaram numa RTX 5060 (8 GB) com 
 São necessários Python 3.11 ou 3.12, uma GPU NVIDIA com suporte a CUDA 12.8 e 30 GB livres em disco. No PowerShell:
 
 ```powershell
+git clone https://github.com/ariwired/QuantCAM-TB.git
+cd QuantCAM-TB
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
@@ -128,7 +130,7 @@ A TBX11K está na [página do projeto](https://mmcheng.net/tb/). `python scripts
 | 1. Ambiente, manifestos, cache e duplicatas | `python scripts/00_env_check.py --config configs/minimo.yaml` e, com o mesmo argumento, `01_manifests.py`, `02_cache.py` e `03_dedup.py`. Para conferir se os sorteios são os do estudo, compare `runs/manifests/set_hashes.json` com os valores abaixo da tabela |
 | 2. Treino, quantização, mapas e estatística interna (uma noite numa RTX 5060) | `.\run_minimo.ps1` (no Linux, `bash run_minimo.sh`) |
 | 3. Teste externo, uma única vez, e relatório final | `python scripts/11_external.py --config configs/minimo.yaml` e `python scripts/12_stats.py --config configs/minimo.yaml`. Se o passo 2 terminar com `CHECK`, o `11_external.py` para; leia o motivo no arquivo indicado e, para seguir, acrescente `--accept-check "<motivo>"`. No estudo isso aconteceu, pelas 3 verificações que falharam |
-| 4. Análises exploratórias, opcional (não usa GPU) | `python scripts/13_exploratorio.py --config configs/minimo.yaml` |
+| 4. Análises exploratórias, opcional (não calcula na GPU, mas o script exige CUDA disponível) | `python scripts/13_exploratorio.py --config configs/minimo.yaml` |
 
 Hashes SHA-256 dos conjuntos do estudo, com 45 imagens excluídas por duplicata:
 
