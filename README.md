@@ -107,6 +107,8 @@ Quatro mecanismos mantêm os estágios coerentes:
 
 ## Como reproduzir
 
+O treino, a quantização e os mapas do estudo rodaram numa RTX 5060 (8 GB) com um Ryzen 7 5700X, sem VNNI. A conferência do modo real num processador com VNNI foi feita num notebook com Core i5-12450HX e RTX 3050 (6 GB).
+
 São necessários Python 3.11 ou 3.12, uma GPU NVIDIA com suporte a CUDA 12.8 e 30 GB livres em disco. No PowerShell:
 
 ```powershell
