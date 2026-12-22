@@ -1,16 +1,10 @@
 # Guia de execução do QuantCAM-TB
 
-Estas são as instruções usadas na execução original, em que uma pessoa rodou os experimentos e outra analisou os
-resultados. Quem só quer reproduzir o estudo pode ignorar os trechos sobre receber, enviar e esperar mensagens, e usar o
-clone do repositório no lugar do zip.
-
-Este guia é para quem roda os experimentos. Não edite código nem configurações; o único arquivo a editar é
-`configs/paths.yaml`. Rode as três rodadas na ordem e pare entre elas até receber a mensagem combinada.
-O projeto não usa Git na máquina de execução: o código chega como zip.
+Este guia é para quem quer rodar os experimentos. Não edite código nem configurações; o único arquivo a editar é `configs/paths.yaml`. Rode as três rodadas na ordem e pare entre elas até receber a mensagem combinada.
 
 ## Antes de começar
 
-- Windows com GPU NVIDIA e driver atualizado (a RTX 5060 exige driver com suporte a CUDA 12.8 ou superior).
+- Windows com GPU NVIDIA (foram usadas RTX 3050 6VRAM e RTX 5060 8VRAM) e driver atualizado (a RTX 5060 exige driver com suporte a CUDA 12.8 ou superior).
 - 30 GB livres em disco (zips, dados descompactados, cache e saídas).
 - Python 3.12 instalado.
 - Desative a suspensão automática do Windows nas noites de execução.
