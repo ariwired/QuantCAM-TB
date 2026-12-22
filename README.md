@@ -6,16 +6,16 @@ Código e protocolo do estudo. O QuantCAM-TB treina redes convolucionais em pont
 
 A tuberculose voltou a ser, em 2023, a principal causa de morte por um único agente infeccioso, com cerca de 10,8 milhões de pessoas adoecidas (World Health Organization, 2024). Desde 2021, a Organização Mundial da Saúde recomenda a detecção assistida por computador na leitura de radiografias de tórax para triagem de pessoas com 15 anos ou mais, inclusive em substituição ao leitor humano (World Health Organization, 2021). Os serviços que mais precisam dessa triagem costumam ter poucos radiologistas e conexão instável, e por isso convém executar o modelo no próprio aparelho.
 
-Em hardware limitado, isso quase sempre exige quantização: pesos e ativações passam de FP32 para INT8, em geral com pouca perda de acurácia (Jacob et al., 2018). Junto com a probabilidade de tuberculose, o profissional costuma ver o Grad-CAM, um mapa de calor que destaca as regiões da imagem que mais pesaram na decisão (Selvaraju et al., 2017).
+Em hardware limitado, isso quase sempre exige quantização: pesos e ativações passam de FP32 para INT8, em geral com pouca perda de acurácia (Jacob *et al.*, 2018). Junto com a probabilidade de tuberculose, o profissional costuma ver o Grad-CAM, um mapa de calor que destaca as regiões da imagem que mais pesaram na decisão (Selvaraju *et al.*, 2017).
 
 O modelo é validado em FP32 e entregue em INT8. Nessa troca, a acurácia pode ficar igual e outras duas coisas mudarem:
 
-- O mapa. Há trabalhos que comparam mapas antes e depois da quantização (Kerkouri et al., 2024; Rabbi; Farabe; Rahman, 2026; Angelakis, 2026), mas sem medir quanto o mapa já varia entre dois modelos equivalentes. Como mapas desse tipo mudam muito com perturbações pequenas na entrada (Ghorbani; Abid; Zou, 2019), uma correlação de 0,8 entre o mapa FP32 e o INT8 pode ser muito ou pouco.
+- O mapa. Há trabalhos que comparam mapas antes e depois da quantização (Kerkouri *et al.*, 2024; Rabbi; Farabe; Rahman, 2026; Angelakis, 2026), mas sem medir quanto o mapa já varia entre dois modelos equivalentes. Como mapas desse tipo mudam muito com perturbações pequenas na entrada (Ghorbani; Abid; Zou, 2019), uma correlação de 0,8 entre o mapa FP32 e o INT8 pode ser muito ou pouco.
 - O limiar. A quantização pós-treino pode piorar a calibração das probabilidades, ou seja, a correspondência entre elas e a frequência real dos casos (Ozdemir; Li, 2026). Se os escores descem, o limiar escolhido no FP32 passa a deixar casos de tuberculose sem sinalização, mesmo com a mesma área sob a curva ROC (AUROC).
 
 ## O que o protótipo resolve
 
-O protótipo é o pipeline deste repositório. Ele treina os modelos de triagem, gera as versões INT8 e responde a quatro perguntas que precisam de resposta antes de o modelo ir para o aparelho. O estudo aplicou o pipeline à ResNet-50 (He et al., 2016) e à MobileNetV2 (Sandler et al., 2018), com três sementes de treino cada.
+O protótipo é o pipeline deste repositório. Ele treina os modelos de triagem, gera as versões INT8 e responde a quatro perguntas que precisam de resposta antes de o modelo ir para o aparelho. O estudo aplicou o pipeline à ResNet-50 (He *et al.*, 2016) e à MobileNetV2 (Sandler *et al.*, 2018), com três sementes de treino cada.
 
 | Pergunta | Como o pipeline mede | O que o estudo encontrou (validação interna) |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Esses resultados têm limites. Dois modelos FP32 igualmente bons, de sementes di
 
 A "seção 4" citada na figura é a de Resultados do artigo; o atalho de aquisição está resumido acima, no fim de "O que o protótipo resolve". A figura liga a calibração ao braço A, mas o braço B usa as mesmas amostras.
 
-1. Dados. A TBX11K (Liu et al., 2020) fornece treino, desenvolvimento e validação interna. Shenzhen e Montgomery (Jaeger et al., 2014) ficam para o teste externo, rodado uma única vez por arquitetura.
+1. Dados. A TBX11K (Liu *et al.*, 2020) fornece treino, desenvolvimento e validação interna. Shenzhen e Montgomery (Jaeger *et al.*, 2014) ficam para o teste externo, rodado uma única vez por arquitetura.
 2. Treino FP32. Cada arquitetura é treinada com três sementes a partir dos pesos do ImageNet. O limiar é fixado no desenvolvimento, em 90% de sensibilidade, e não muda mais.
 3. Quantização INT8. A calibração usa o mínimo e o máximo das ativações em amostras aleatórias de 32, 128 e 512 imagens e em amostras de 32 com composição fixa (só sem tuberculose, só com tuberculose e balanceada). O braço A simula o INT8 em PyTorch e mantém o gradiente, o que permite calcular o Grad-CAM. O braço B executa o mesmo INT8 no ONNX Runtime, em CPU, para uma amostra de cada tamanho, e só devolve as saídas.
 4. Avaliação. Mede discriminação (P1), similaridade dos mapas (P2 e P3), localização e fidelidade (P4) e teste externo (P5).
@@ -154,7 +154,7 @@ Para quem mantém o código:
 
 Se este trabalho ou o código forem úteis para você, cite assim (ABNT):
 
-> LEÃO, A. R. P.; SILVA, D. L. da. QuantCAM-TB: CNNs quantizadas (INT8) e estabilidade do Grad-CAM na triagem de tuberculose em raio-X de tórax. [S. l.], 2026. Disponível em: <https://github.com/ariwired/QuantCAM-TB>. Acesso em: dia mês ano.
+> LEÃO, A. R. P.; SILVA, D. L. da. **QuantCAM-TB**: CNNs quantizadas (INT8) e estabilidade do Grad-CAM na triagem de tuberculose em raio-X de tórax. *[S. l.]*, 2026. Disponível em: <https://github.com/ariwired/QuantCAM-TB>. Acesso em: dia mês ano.
 
 Em BibTeX:
 
@@ -167,7 +167,7 @@ Em BibTeX:
 }
 ```
 
-Quem usar as radiografias deve citar também as bases originais: TBX11K (Liu et al., 2020) e Shenzhen e Montgomery (Jaeger et al., 2014), que estão nas [referências](#referências).
+Quem usar as radiografias deve citar também as bases originais: TBX11K (Liu *et al.*, 2020) e Shenzhen e Montgomery (Jaeger *et al.*, 2014), que estão nas [referências](#referências).
 
 ## Licença
 
@@ -177,27 +177,27 @@ O código e a documentação deste repositório estão sob a [licença MIT](LICE
 
 ANGELAKIS, A. qZACH-ViT: quantization-aware intrinsic explanations with recursive attribution-stabilized optimization. **arXiv**, 2026. DOI: [10.48550/arXiv.2607.15421](https://doi.org/10.48550/arXiv.2607.15421).
 
-GHORBANI, A.; ABID, A.; ZOU, J. Interpretation of neural networks is fragile. **Proceedings of the AAAI Conference on Artificial Intelligence**, v. 33, n. 1, p. 3681-3688, 2019. DOI: [10.1609/aaai.v33i01.33013681](https://doi.org/10.1609/aaai.v33i01.33013681).
+GHORBANI, A.; ABID, A.; ZOU, J. Interpretation of neural networks is fragile. **Proceedings of the AAAI Conference on Artificial Intelligence**, *[s. l.]*, v. 33, n. 1, p. 3681-3688, 2019. DOI: [10.1609/aaai.v33i01.33013681](https://doi.org/10.1609/aaai.v33i01.33013681).
 
-HE, K. et al. Deep residual learning for image recognition. In: IEEE CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2016, Las Vegas. **Proceedings** [...]. Piscataway: IEEE, 2016. p. 770-778. DOI: [10.1109/CVPR.2016.90](https://doi.org/10.1109/CVPR.2016.90).
+HE, K. *et al.* Deep residual learning for image recognition. *In*: IEEE CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2016, Las Vegas. **Proceedings** [...]. Piscataway: IEEE, 2016. p. 770-778. DOI: [10.1109/CVPR.2016.90](https://doi.org/10.1109/CVPR.2016.90).
 
-JACOB, B. et al. Quantization and training of neural networks for efficient integer-arithmetic-only inference. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 2704-2713. DOI: [10.1109/CVPR.2018.00286](https://doi.org/10.1109/CVPR.2018.00286).
+JACOB, B. *et al.* Quantization and training of neural networks for efficient integer-arithmetic-only inference. *In*: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 2704-2713. DOI: [10.1109/CVPR.2018.00286](https://doi.org/10.1109/CVPR.2018.00286).
 
-JAEGER, S. et al. Two public chest X-ray datasets for computer-aided screening of pulmonary diseases. **Quantitative Imaging in Medicine and Surgery**, v. 4, n. 6, p. 475-477, 2014. DOI: [10.3978/j.issn.2223-4292.2014.11.20](https://doi.org/10.3978/j.issn.2223-4292.2014.11.20).
+JAEGER, S. *et al.* Two public chest X-ray datasets for computer-aided screening of pulmonary diseases. **Quantitative Imaging in Medicine and Surgery**, *[s. l.]*, v. 4, n. 6, p. 475-477, 2014. DOI: [10.3978/j.issn.2223-4292.2014.11.20](https://doi.org/10.3978/j.issn.2223-4292.2014.11.20).
 
-KERKOURI, M. A. et al. Quantization effects on neural networks perception: how would quantization change the perceptual field of vision models? **arXiv**, 2024. DOI: [10.48550/arXiv.2403.09939](https://doi.org/10.48550/arXiv.2403.09939).
+KERKOURI, M. A. *et al.* Quantization effects on neural networks perception: how would quantization change the perceptual field of vision models? **arXiv**, 2024. DOI: [10.48550/arXiv.2403.09939](https://doi.org/10.48550/arXiv.2403.09939).
 
-LIU, Y. et al. Rethinking computer-aided tuberculosis diagnosis. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2020, Seattle. **Proceedings** [...]. Piscataway: IEEE, 2020. p. 2643-2652. DOI: [10.1109/CVPR42600.2020.00272](https://doi.org/10.1109/CVPR42600.2020.00272).
+LIU, Y. *et al.* Rethinking computer-aided tuberculosis diagnosis. *In*: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2020, Seattle. **Proceedings** [...]. Piscataway: IEEE, 2020. p. 2643-2652. DOI: [10.1109/CVPR42600.2020.00272](https://doi.org/10.1109/CVPR42600.2020.00272).
 
-ONNX RUNTIME. **Quantize ONNX models**. [S. l.], 2026. Disponível em: <https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html>. Acesso em: 30 nov. 2026.
+ONNX RUNTIME. **Quantize ONNX models**. *[S. l.]*, 2026. Disponível em: <https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html>. Acesso em: 30 nov. 2026.
 
-OZDEMIR, O. B.; LI, R. Bridging the reliability gap: INT8 quantization effects on discrimination and calibration in medical imaging. In: CONFERENCE ON HEALTH, INFERENCE, AND LEARNING, 2026. **Proceedings of Machine Learning Research**, v. 333, p. 952-965, 2026. Disponível em: <https://proceedings.mlr.press/v333/ozdemir26a.html>. Acesso em: 30 nov. 2026.
+OZDEMIR, O. B.; LI, R. Bridging the reliability gap: INT8 quantization effects on discrimination and calibration in medical imaging. *In*: CONFERENCE ON HEALTH, INFERENCE, AND LEARNING, 2026. **Proceedings of Machine Learning Research**, *[s. l.]*, v. 333, p. 952-965, 2026. Disponível em: <https://proceedings.mlr.press/v333/ozdemir26a.html>. Acesso em: 30 nov. 2026.
 
 RABBI, K. K.; FARABE, M. Z. A. Z.; RAHMAN, M. S. Same predictions, different reasons: the effect of quantization on model explanations. **arXiv**, 2026. DOI: [10.48550/arXiv.2607.22872](https://doi.org/10.48550/arXiv.2607.22872).
 
-SANDLER, M. et al. MobileNetV2: inverted residuals and linear bottlenecks. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 4510-4520. DOI: [10.1109/CVPR.2018.00474](https://doi.org/10.1109/CVPR.2018.00474).
+SANDLER, M. *et al.* MobileNetV2: inverted residuals and linear bottlenecks. *In*: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 4510-4520. DOI: [10.1109/CVPR.2018.00474](https://doi.org/10.1109/CVPR.2018.00474).
 
-SELVARAJU, R. R. et al. Grad-CAM: visual explanations from deep networks via gradient-based localization. In: IEEE INTERNATIONAL CONFERENCE ON COMPUTER VISION, 2017, Venice. **Proceedings** [...]. Piscataway: IEEE, 2017. p. 618-626. DOI: [10.1109/ICCV.2017.74](https://doi.org/10.1109/ICCV.2017.74).
+SELVARAJU, R. R. *et al.* Grad-CAM: visual explanations from deep networks via gradient-based localization. *In*: IEEE INTERNATIONAL CONFERENCE ON COMPUTER VISION, 2017, Venice. **Proceedings** [...]. Piscataway: IEEE, 2017. p. 618-626. DOI: [10.1109/ICCV.2017.74](https://doi.org/10.1109/ICCV.2017.74).
 
 WORLD HEALTH ORGANIZATION. **Global tuberculosis report 2024**. Geneva: WHO, 2024. Disponível em: <https://www.who.int/publications/i/item/9789240101531>. Acesso em: 6 dez. 2026.
 
