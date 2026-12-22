@@ -15,6 +15,11 @@ from quantcam.seed import set_fp32_strict
 
 
 def main():
+    """Gera os mapas internos de cada modelo e confere se o cálculo é determinístico.
+
+    A verificação é refeita por inteiro a cada execução; por isso os marcadores antigos são apagados antes,
+    para que um CHECK de execução anterior não sobre.
+    """
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "08_explain_internal")
     set_fp32_strict(True)
@@ -22,7 +27,6 @@ def main():
     store = ImageStore(cache_dir(cfg), man, ["tbx11k"])
     ids = load_explain_set(runs, "internal")["image_id"].tolist()
     ctrl = cli.stage_dir(runs, "08_explain_internal")
-    # A verificação é refeita por inteiro abaixo; um CHECK de execução anterior não pode sobrar.
     clear_markers(ctrl)
     checks = {}
     for arch, seed in fp32_runs(cfg):

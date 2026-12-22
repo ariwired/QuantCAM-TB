@@ -14,6 +14,7 @@ import torch.nn as nn
 
 from .data import augment, normalize, to_unit_tensor
 from .evaluate import auroc, predict_logits
+from .models import build_model
 from .seed import fp32_strict, seed_everything, set_fp32_strict
 
 AMP_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": None}
@@ -27,9 +28,16 @@ def save_atomic(obj, path) -> None:
     os.replace(tmp, path)
 
 
+def new_model(arch: str, seed: int, pretrained: bool = True) -> nn.Module:
+    """Modelo novo com a semente fixada antes da criação, para que a camada final sorteada também a siga."""
+    seed_everything(seed)
+    return build_model(arch, pretrained=pretrained)
+
+
 def cosine_with_warmup(warmup_steps: int, total_steps: int):
     """Fator da taxa de aprendizado: subida linear no aquecimento e cosseno até zero."""
     def f(step):
+        """Fator da taxa de aprendizado no passo `step`."""
         if step < warmup_steps:
             return (step + 1) / max(1, warmup_steps)
         progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)

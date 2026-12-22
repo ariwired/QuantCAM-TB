@@ -14,6 +14,7 @@ from quantcam.metrics_maps import (border_fraction, localization, mask_iou, simi
 
 
 def test_cam_batch(tiny, array_store):
+    """O tamanho do lote não muda os mapas."""
     ids = [f"img{i}" for i in range(6)]
     batch, _ = compute_cams(tiny, tiny.block, array_store, ids, 6, "cpu")
     single, _ = compute_cams(tiny, tiny.block, array_store, ids, 1, "cpu")
@@ -21,6 +22,7 @@ def test_cam_batch(tiny, array_store):
 
 
 def test_cam_deterministic(tiny, array_store):
+    """Os mapas se repetem bit a bit, e o ruído da R3 não depende do tamanho do lote."""
     ids = [f"img{i}" for i in range(4)]
     a, la = compute_cams(tiny, tiny.block, array_store, ids, 4, "cpu")
     b, lb = compute_cams(tiny, tiny.block, array_store, ids, 4, "cpu")
@@ -32,6 +34,7 @@ def test_cam_deterministic(tiny, array_store):
 
 
 def test_cam_on_int8_has_gradient(tiny, array_store):
+    """O Grad-CAM do INT8 simulado é finito e não é nulo."""
     q = prepare_fakequant(tiny)
     calibrate(q, [torch.randn(4, 3, 32, 32)])
     x = torch.randn(2, 3, 32, 32)
@@ -41,6 +44,7 @@ def test_cam_on_int8_has_gradient(tiny, array_store):
 
 
 def test_similarity_bounds():
+    """Mapas iguais dão 1, opostos dão −1, disjuntos têm IoU 0 e um mapa constante dá NaN."""
     rng = np.random.default_rng(0)
     cams = rng.random((3, 16, 16)).astype(np.float32)
     a, va = upsample_maps(cams, 64, "cpu")
@@ -61,6 +65,7 @@ def test_similarity_bounds():
 
 
 def test_ssim_matches_skimage():
+    """O SSIM em lote coincide com o do scikit-image."""
     rng = np.random.default_rng(1)
     a, _ = upsample_maps(rng.random((2, 16, 16)), 64, "cpu")
     b, _ = upsample_maps(rng.random((2, 16, 16)), 64, "cpu")
@@ -71,6 +76,7 @@ def test_ssim_matches_skimage():
 
 
 def test_top_mask_handles_ties():
+    """A máscara dos mais ativos tem o tamanho exato mesmo com empates."""
     m = torch.zeros(1, 1, 10, 10)
     m[0, 0, 0, :3] = 1
     mask = top_mask(m, 0.2)
@@ -79,6 +85,7 @@ def test_top_mask_handles_ties():
 
 
 def test_localization():
+    """Acerto do pico, massa nas caixas, escala das caixas e fração nas bordas em casos conhecidos."""
     maps = torch.zeros(2, 1, 64, 64)
     maps[0, 0, 20, 20] = 1.0
     maps[1, 0, 60, 60] = 1.0
@@ -97,10 +104,12 @@ class RegionModel(nn.Module):
     """Probabilidade de TB cresce com a média de uma região fixa da imagem (ignora o resto)."""
 
     def forward(self, x):
+        """Logit proporcional à média da região."""
         return (x[:, :1, 8:16, 8:16].mean(dim=(1, 2, 3)) * 4).reshape(-1, 1)
 
 
 def test_faithfulness_oracle(array_store):
+    """O mapa que marca a região usada pelo modelo supera mapas aleatórios na deleção e na inserção."""
     for k in array_store.images:
         img = array_store.images[k].copy()
         img[8:16, 8:16] = 255
@@ -115,6 +124,7 @@ def test_faithfulness_oracle(array_store):
 
 
 def test_faithfulness_long_table_names_metrics_by_source():
+    """O sufixo da métrica identifica a origem do mapa."""
     res = {"del_auc": np.array([0.1, 0.2]), "ins_auc": np.array([0.8, 0.9])}
     df = faithfulness_long("m_A_minmax32_r0", ["a", "b"], res, "_fp32_model")
     assert list(df.columns) == ["run_id", "image_id", "metric", "value"]

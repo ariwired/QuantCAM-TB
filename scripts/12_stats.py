@@ -1,7 +1,7 @@
 """Estágio 12: estatística por hipótese (P1 a P5), estratos, figura de exemplos por regra fixa e resumo.
 
 Lê as tabelas longas e as predições; grava CSVs em `runs/report/`, figuras em `runs/report/figuras/` e
-`runs/report/resumo.md`, em que cada número aponta para o arquivo e a linha da tabela de onde saiu.
+`runs/report/resumo.md`, em que cada número aponta para a tabela de onde saiu (e para a linha, quando vem de uma só).
 Funciona antes do teste externo (só a parte interna) e depois dele (interna e externa).
 """
 
@@ -203,7 +203,11 @@ def p3_table(cfg, pim) -> pd.DataFrame:
 
 
 def p4_table(cfg, runs) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """P4: localização FP32 contra INT8, no total e por tercil de área da caixa."""
+    """P4: localização FP32 contra INT8, no total e por tercil de área da caixa.
+
+    Cada valor é a média por imagem entre sementes e repetições. No acerto do pico (0/1 por execução) a
+    diferença de medianas sai quase sempre 0 [0; 0]; ali o efeito é a diferença de médias.
+    """
     loc = read_opt(tables_dir(runs) / "localization_internal.csv.gz")
     if not len(loc):
         return pd.DataFrame(), pd.DataFrame()
@@ -224,8 +228,6 @@ def p4_table(cfg, runs) -> tuple[pd.DataFrame, pd.DataFrame]:
             strata = [("todas", fp.index)]
             if terc is not None:
                 strata += [(f"area_{t}", terc.index[terc == t].intersection(fp.index)) for t in terc.cat.categories]
-            # No acerto do pico (0/1 por execução) a diferença de medianas sai 0 [0; 0]; o efeito é a
-            # diferença de proporções. O Wilcoxon sobre diferenças só de ±1 equivale ao teste do sinal (McNemar).
             binary = metric == "hit"
             effect_ci = mean_diff_ci if binary else median_diff_ci
             for name, idx in strata:
@@ -262,7 +264,11 @@ def p5_table(cfg, pim) -> pd.DataFrame:
 
 
 def strata_table(cfg, sim, preds, runs) -> pd.DataFrame:
-    """Medianas de 1 − Pearson por estrato (classe prevista, confiança, classe verdadeira, área)."""
+    """Medianas de 1 − Pearson por estrato.
+
+    Os estratos são a concordância da classe prevista entre FP32 e INT8, o tercil de confiança do FP32, a classe
+    verdadeira, o subtipo de tuberculose e o tercil de área das caixas.
+    """
     s = sim[(sim["comparison"] == "int8") & (sim["metric"] == "pearson")].copy()
     if not len(s):
         return pd.DataFrame()
@@ -314,11 +320,13 @@ def faithfulness_summary(cfg, runs) -> pd.DataFrame:
     rows = []
 
     def add(arch, metric, key, comparison, a, b, seed, classe):
+        """Acrescenta a comparação pareada de `a` contra `b` numa classe."""
         rows.append({"arch": arch, "metric": metric, "key": key, "comparison": comparison, "classe": classe,
                      "mean_a": float(a.mean()), "mean_b": float(b.mean()),
                      **median_diff_ci(a, b, cfg["bootstrap"], seed), "p_wilcoxon": wilcoxon_paired(a, b)})
 
     def series(arch, arm, metric, key=None):
+        """Valores por imagem de uma métrica, indexados por `image_id`."""
         sel = (pim["arch"] == arch) & (pim["arm"] == arm) & (pim["metric"] == metric)
         if key is not None:
             sel &= pim["key"] == key
@@ -339,7 +347,7 @@ def faithfulness_summary(cfg, runs) -> pd.DataFrame:
 
 
 def borders_summary(cfg, runs) -> pd.DataFrame:
-    """Fração da massa nas bordas por execução e base."""
+    """Fração da massa nas bordas por arquitetura, braço, calibração e base (média por imagem, depois mediana)."""
     frames = [read_opt(tables_dir(runs) / f) for f in ("localization_internal.csv.gz", "borders_external.csv.gz")]
     b = pd.concat([f for f in frames if len(f)], ignore_index=True)
     b = b[b["metric"] == "border_frac"].drop(columns=["arch"], errors="ignore")
@@ -487,7 +495,11 @@ def cite(table: str, df: pd.DataFrame, mask) -> tuple[pd.Series | None, str]:
 
 
 def resumo(cfg, perf, dauc, sim_sum, iev_t, p2, p3, p4, p5, dom=None) -> str:
-    """Texto do resumo com os números principais e a linha de origem de cada um."""
+    """Texto do resumo com os números principais e a tabela de origem de cada um.
+
+    `TEST_DIRECTIONS` guarda, por hipótese, a coluna do efeito, o sinal listado primeiro, o texto desse sinal e o
+    texto do sinal oposto; `IEV_READING` traduz a leitura gravada em `iev.csv`.
+    """
     lines = ["# Resumo dos resultados", "",
              "Cada número aponta para o arquivo em `runs/report/` e a linha (contando o cabeçalho como linha 1).", ""]
     for arch in cfg["archs"]:
@@ -543,7 +555,6 @@ IEV_READING = {"instavel": "INT8 menos estável que a referência (instável)",
                "indistinguivel": "indistinguível da referência"}
 
 TEST_DIRECTIONS = {
-    # hipótese: (coluna do efeito, sinal listado primeiro, texto desse sinal, texto do sinal oposto)
     "P2": ("diff", -1, "com o INT8 mais estável que a referência", "menos estável"),
     "P3": ("diff", +1, "com a segunda calibração menos estável que a primeira", "mais estável"),
     "P4": ("mean_diff", -1, "com o INT8 localizando pior que o FP32", "melhor"),
@@ -552,6 +563,7 @@ TEST_DIRECTIONS = {
 
 
 def main():
+    """Calcula todas as tabelas e figuras e grava o `resumo.md` em `runs/report/`."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "12_stats")
     out = runs / "report"

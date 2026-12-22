@@ -24,6 +24,7 @@ STAGE_PATTERNS["final"] = STAGE_PATTERNS["internal"] + ["external/**/*", "maps/*
 
 
 def main():
+    """Junta os arquivos da rodada, a lista de marcadores e a impressão digital do código em um `.zip`."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--stage", choices=sorted(STAGE_PATTERNS), required=True)
     p.add_argument("--config", default="configs/minimo.yaml")

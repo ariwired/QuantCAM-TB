@@ -47,7 +47,10 @@ def export_onnx(model: torch.nn.Module, path: Path, img_size: int, opset: int = 
 
 
 def preprocess_for_quant(src: Path, dst: Path) -> Path:
-    """Roda `quant_pre_process` (inferência de formas e otimização básica); sem ela, copia o modelo."""
+    """Roda `quant_pre_process` (inferência de formas e otimização básica); se falhar, copia o modelo.
+
+    Sem o pré-processamento o grafo quantizado muda; o aviso evita que isso passe despercebido.
+    """
     try:
         try:
             from onnxruntime.quantization import quant_pre_process
@@ -56,7 +59,6 @@ def preprocess_for_quant(src: Path, dst: Path) -> Path:
         quant_pre_process(str(src), str(dst), skip_symbolic_shape=False)
         return Path(dst)
     except Exception as exc:
-        # Sem o pré-processamento o grafo quantizado muda; o aviso evita que isso passe despercebido.
         warnings.warn(f"quant_pre_process falhou ({exc!r}); quantizando o modelo sem pré-processamento.",
                       RuntimeWarning, stacklevel=2)
         onnx.save(onnx.load(str(src)), str(dst))
@@ -67,9 +69,11 @@ class ArrayReader(CalibrationDataReader):
     """Leitor de calibração que entrega lotes normalizados de um `ImageStore`."""
 
     def __init__(self, store, ids, batch: int):
+        """Guarda a fonte das imagens, a lista de `image_id` e o tamanho do lote."""
         self.store, self.ids, self.batch, self.pos = store, list(ids), batch, 0
 
     def get_next(self):
+        """Próximo lote, ou None no fim (contrato do `CalibrationDataReader`)."""
         if self.pos >= len(self.ids):
             return None
         chunk = self.ids[self.pos:self.pos + self.batch]
@@ -77,6 +81,7 @@ class ArrayReader(CalibrationDataReader):
         return {"input": normalize_np(self.store.get(chunk))}
 
     def rewind(self):
+        """Volta ao primeiro lote."""
         self.pos = 0
 
 
@@ -105,12 +110,14 @@ def quant_options(arm_b: dict) -> dict:
 
 
 def quantize_model(fp32_path: Path, out_path: Path, reader: CalibrationDataReader, arm_b: dict) -> None:
-    """Quantiza o modelo ONNX FP32 com os dados de calibração do `reader`."""
+    """Quantiza o modelo ONNX FP32 com os dados de calibração do `reader`.
+
+    Grava ao lado e renomeia no fim: uma interrupção não deixa um modelo pela metade que seria reaproveitado.
+    """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         pre = preprocess_for_quant(Path(fp32_path), Path(tmp) / "pre.onnx")
-        # Grava ao lado e renomeia no fim: uma interrupção não deixa um modelo pela metade que seria reaproveitado.
         part = out_path.with_name(out_path.stem + ".part.onnx")
         try:
             quantize_static(str(pre), str(part), reader, **quant_options(arm_b))
@@ -121,7 +128,7 @@ def quantize_model(fp32_path: Path, out_path: Path, reader: CalibrationDataReade
 
 
 def make_session(path: Path, mode: str, threads: int, save_optimized: Path | None = None) -> ort.InferenceSession:
-    """Sessão de CPU no modo `emul` (sem otimização de grafo) ou `real` (otimização completa)."""
+    """Sessão de CPU: `emul` roda sem otimização de grafo; `real` e `fp32`, com otimização completa."""
     so = ort.SessionOptions()
     so.intra_op_num_threads = threads
     so.inter_op_num_threads = 1

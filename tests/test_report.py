@@ -13,6 +13,7 @@ CFG = {"bootstrap": 300, "archs": ["net"], "calib": {"sizes": [32]}}
 
 @pytest.fixture(scope="module")
 def st():
+    """Módulo `12_stats.py`, carregado pelo caminho porque o nome começa com dígito."""
     spec = importlib.util.spec_from_file_location("stats12", ROOT / "scripts" / "12_stats.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -20,10 +21,12 @@ def st():
 
 
 def _long(rid, ids, metric, values):
+    """Tabela longa de uma métrica, no formato gravado pelos estágios."""
     return pd.DataFrame({"run_id": rid, "arch": "net", "image_id": ids, "metric": metric, "value": values})
 
 
 def test_p4_hit_uses_difference_of_proportions(st, tmp_path):
+    """O acerto do pico usa diferença de médias; as outras métricas, de medianas."""
     ids = [f"tbx_tb{i:04d}" for i in range(60)]
     rng = np.random.default_rng(0)
     fp_hit = (np.arange(60) < 24).astype(float)
@@ -43,6 +46,7 @@ def test_p4_hit_uses_difference_of_proportions(st, tmp_path):
 
 
 def test_p5_reports_direction(st):
+    """A diferença da P5 é externo menos interno."""
     ids_v = [f"tbx_{i}" for i in range(40)]
     ids_s = [f"shz_{i}" for i in range(40)]
     pim = pd.DataFrame({"arch": "net", "comparison": "int8", "key": "32", "metric": "pearson",
@@ -54,6 +58,7 @@ def test_p5_reports_direction(st):
 
 
 def test_faithfulness_by_class_and_on_same_model(st, tmp_path):
+    """A fidelidade sai por classe e também com os dois mapas no modelo FP32."""
     ids = [f"tbx_tb{i:03d}" for i in range(20)] + [f"tbx_h{i:03d}" for i in range(30)]
     labels = [1] * 20 + [0] * 30
     (tmp_path / "manifests").mkdir()
@@ -77,6 +82,7 @@ def test_faithfulness_by_class_and_on_same_model(st, tmp_path):
 
 
 def test_resumo_reads_iev_and_test_direction(st):
+    """O resumo lê o IEV de forma unilateral e separa os testes pelo sentido."""
     empty = pd.DataFrame()
     iev_t = pd.DataFrame([{"arch": "net", "key": "32", "dataset": "val", "reference": "R1", "iev": 0.2,
                            "lo": 0.15, "hi": 0.25, "n": 100, "unstable": False, "more_stable": True,
@@ -112,6 +118,7 @@ def _domain_fixture(tmp_path):
 
 
 def test_domain_shift_table_flags_inverted_shortcut(st, tmp_path):
+    """A tabela de domínio mostra o atalho que se inverte na base externa."""
     preds = _domain_fixture(tmp_path)
     out = st.domain_shift_table(tmp_path, preds).set_index(["arch", "dataset"])
     val, shz = out.loc[("net", "val")], out.loc[("net", "shenzhen")]
@@ -122,6 +129,7 @@ def test_domain_shift_table_flags_inverted_shortcut(st, tmp_path):
 
 
 def test_domain_shift_table_needs_bit_depths_and_fp32(st, tmp_path):
+    """Sem predições FP32 ou sem `bit_depths.csv`, a tabela sai vazia."""
     preds = _domain_fixture(tmp_path)
     assert st.domain_shift_table(tmp_path, preds[preds["arm"] != "FP32"]).empty
     (tmp_path / "manifests" / "bit_depths.csv").unlink()
@@ -129,6 +137,7 @@ def test_domain_shift_table_needs_bit_depths_and_fp32(st, tmp_path):
 
 
 def test_resumo_lists_external_domain_shift(st):
+    """O resumo traz a seção de mudança de domínio com os números da tabela."""
     empty = pd.DataFrame()
     dom = pd.DataFrame([{"arch": "net", "dataset": "shenzhen", "n": 662, "auroc_fp32": 0.378, "auroc_faixa": 0.194,
                          "corr_logit_faixa": 0.48, "logit_medio_tb": 7.48, "logit_medio_nao_tb": 8.57}])

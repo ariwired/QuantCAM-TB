@@ -20,6 +20,11 @@ from quantcam.seed import set_fp32_strict
 
 
 def main():
+    """Calcula similaridade, localização, bordas e sanidade por arquitetura e junta as tabelas.
+
+    A verificação é refeita por inteiro a cada execução; por isso os marcadores antigos são apagados antes,
+    para que um CHECK de execução anterior não sobre.
+    """
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "10_metrics_internal")
     set_fp32_strict(True)
@@ -29,7 +34,6 @@ def main():
     boxes = {i: boxes_of(b) for i, b in zip(explain["image_id"], explain["boxes"]) if boxes_of(b)}
     parts = tables_dir(runs) / "_parts"
     ctrl = cli.stage_dir(runs, "10_metrics_internal")
-    # A verificação é refeita por inteiro abaixo; um CHECK de execução anterior não pode sobrar.
     clear_markers(ctrl)
     for arch in cfg["archs"]:
         sim_path = parts / f"similarity_internal_{arch}.csv.gz"

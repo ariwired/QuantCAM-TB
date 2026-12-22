@@ -15,6 +15,7 @@ from quantcam.train import train_model
 
 
 def test_code_fingerprint(tmp_path):
+    """A impressão digital ignora `paths.yaml` e fins de linha, e muda quando o código muda."""
     (tmp_path / "src" / "quantcam").mkdir(parents=True)
     (tmp_path / "configs").mkdir()
     (tmp_path / "src" / "quantcam" / "a.py").write_bytes(b"x = 1\r\n")
@@ -30,6 +31,7 @@ def test_code_fingerprint(tmp_path):
 
 
 def test_fp32_strict():
+    """O contexto estrito liga, restaura o modo anterior e recusa autocast."""
     set_fp32_strict(False)
     assert not is_fp32_strict()
     with fp32_strict():
@@ -47,12 +49,14 @@ TRAIN_CFG = {"train": {"lr": 1e-3, "weight_decay": 1e-4, "warmup_epochs": 1}, "e
 
 
 def _frames(array_store):
+    """Tabelas de treino (16 imagens) e desenvolvimento (8 imagens)."""
     ids = sorted(array_store.images)
     df = pd.DataFrame({"image_id": ids, "label": [i % 2 for i in range(len(ids))]})
     return df.iloc[:16].reset_index(drop=True), df.iloc[16:].reset_index(drop=True)
 
 
 def test_resume(tmp_path, tiny, array_store):
+    """O treino interrompido e retomado termina com os mesmos pesos do treino ininterrupto."""
     import copy
 
     train_df, dev_df = _frames(array_store)
@@ -75,6 +79,7 @@ def test_resume(tmp_path, tiny, array_store):
 
 
 def test_dedup_hashes():
+    """Imagens iguais têm distância zero, sai a do treino e as decisões revisadas prevalecem."""
     rng = np.random.default_rng(0)
     imgs = rng.integers(0, 256, (4, 64, 64), dtype=np.uint8)
     imgs[3] = imgs[0]
@@ -90,6 +95,7 @@ def test_dedup_hashes():
 
 
 def test_map_pairs_counts():
+    """O número de pares de cada comparação é o esperado, e a R2 só compara a mesma calibração."""
     cfg = {"seeds": [0, 1, 2], "calib": {"sizes": [32, 128], "repeats": 5,
                                          "compositions": {"size": 32, "kinds": ["tb"], "repeats": 5}}}
     p = map_pairs(cfg, "resnet50")
@@ -100,9 +106,11 @@ def test_map_pairs_counts():
 
 
 def test_sanity_criterion():
+    """O critério de sanidade exige queda em todos os passos e no fim da cascata."""
     from quantcam.sanity import sanity_passes
 
     def rows(medians):
+        """Linhas de Pearson, uma por passo da cascata."""
         return [{"step": s, "metric": "pearson", "value": v} for s, v in enumerate(medians, 1)]
 
     assert sanity_passes(rows([0.03, 0.4, 0.58, 0.16]))
@@ -112,6 +120,7 @@ def test_sanity_criterion():
 
 
 def test_dedup_confirms_resized_copy_only():
+    """Só a cópia redimensionada é confirmada; radiografias diferentes não passam nos dois limites."""
     import cv2
 
     from quantcam.dedup import center_embeddings, cosine, embed, embedder, pixel_corr

@@ -62,6 +62,7 @@ def sheet(pairs: pd.DataFrame, images, pos, out_dir: Path) -> list[str]:
 
 
 def main():
+    """Procura duplicatas, aplica exclusões e decisões revisadas e sorteia os conjuntos; para se sobrar vazamento."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "03_dedup")
     out = runs / "dedup"

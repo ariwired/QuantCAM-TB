@@ -29,6 +29,11 @@ SAME_MODEL_MARKER = "DONE_fp32_model"
 
 
 def main():
+    """Calcula as curvas pendentes, junta a tabela e confere se o FP32 supera os mapas aleatórios.
+
+    A verificação é refeita por inteiro a cada execução; por isso os marcadores antigos são apagados antes,
+    para que um CHECK de execução anterior não sobre.
+    """
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "09_faithfulness")
     set_fp32_strict(True)
@@ -37,7 +42,6 @@ def main():
     store = ImageStore(cache_dir(cfg), man, ["tbx11k"])
     ids = load_explain_set(runs, "internal")["image_id"].tolist()
     ctrl = cli.stage_dir(runs, "09_faithfulness")
-    # A verificação é refeita por inteiro abaixo; um CHECK de execução anterior não pode sobrar.
     clear_markers(ctrl)
     out_root = runs / "faithfulness"
     for arch, seed in fp32_runs(cfg):
@@ -59,6 +63,7 @@ def main():
                 raise ValueError(f"Ordem de imagens diferente em {rid}")
 
             def curves(net, cams):
+                """Deleção e inserção dos mapas `cams` no modelo `net`, com lote menor se faltar memória na GPU."""
                 return with_oom_retry(lambda b: deletion_insertion(net, store, ids, cams, f["steps"], f["blur_sigma"],
                                                                    b, device, cfg["img_size"]),
                                       cfg["batch_eval"][arch], logger)

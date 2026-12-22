@@ -22,22 +22,30 @@ ARM_B = {"op_types": ["Conv", "Gemm"], "exclude_output_ops": ["Gemm"]}
 
 
 class _Net(nn.Module):
+    """Rede com uma convolução, pooling médio global e linear, em que o Grad-CAM tem forma fechada."""
+
     def __init__(self):
+        """Cria as camadas."""
         super().__init__()
         self.body = nn.Sequential(nn.Conv2d(3, 4, 3, padding=1), nn.ReLU())
         self.fc = nn.Linear(4, 1)
 
     def forward(self, x):
+        """Um logit por imagem."""
         return self.fc(torch.flatten(nn.functional.adaptive_avg_pool2d(self.body(x), 1), 1))
 
 
 class _Reader:
+    """Leitor de calibração que pode falhar de propósito."""
+
     def __init__(self, n=2, fail=False):
+        """Sorteia `n` lotes; com `fail`, a primeira leitura levanta erro."""
         rng = np.random.default_rng(0)
         self.data = [{"input": rng.standard_normal((2, 3, 16, 16)).astype(np.float32)} for _ in range(n)]
         self.i, self.fail = 0, fail
 
     def get_next(self):
+        """Próximo lote, None no fim ou erro quando `fail` está ligado."""
         if self.fail:
             raise RuntimeError("leitura interrompida")
         if self.i >= len(self.data):
@@ -46,6 +54,7 @@ class _Reader:
         return self.data[self.i - 1]
 
     def rewind(self):
+        """Volta ao primeiro lote."""
         self.i = 0
 
 
@@ -63,12 +72,16 @@ def test_grad_cam_releases_activation():
 
 
 class _FailingBackward(torch.autograd.Function):
+    """Identidade cujo passo para trás sempre falha."""
+
     @staticmethod
     def forward(ctx, x):
+        """Devolve uma cópia da entrada."""
         return x.clone()
 
     @staticmethod
     def backward(ctx, g):
+        """Simula falta de memória."""
         raise RuntimeError("falta de memória simulada")
 
 
@@ -107,19 +120,25 @@ def test_grad_cam_matches_cam_for_gap_linear_head():
 
 
 def test_save_atomic_keeps_previous_on_failure(tmp_path):
+    """Uma gravação que falha no meio não estraga o arquivo anterior.
+
+    O `lambda` não é serializável, o que interrompe a segunda gravação.
+    """
     p = tmp_path / "last.pt"
     save_atomic({"v": 1}, p)
     with pytest.raises(Exception):
-        save_atomic({"v": lambda: 0}, p)  # lambda não é serializável: a gravação falha no meio
+        save_atomic({"v": lambda: 0}, p)
     assert torch.load(p, weights_only=False)["v"] == 1
 
 
 def test_installed_packages_without_pip():
+    """A lista de pacotes sai dos metadados, sem depender do pip."""
     names = {s.split("==")[0].lower() for s in installed_packages()}
     assert {"torch", "numpy", "onnxruntime"} <= names
 
 
 def test_quantize_model_is_atomic(tmp_path):
+    """Uma quantização interrompida mantém o modelo anterior e não deixa arquivo parcial."""
     export_onnx(_Net().eval(), tmp_path / "fp32.onnx", 16)
     out = tmp_path / "int8.onnx"
     quantize_model(tmp_path / "fp32.onnx", out, _Reader(), ARM_B)
@@ -132,6 +151,7 @@ def test_quantize_model_is_atomic(tmp_path):
 
 
 def test_clear_markers_removes_stale_check(tmp_path):
+    """Limpar os marcadores apaga DONE e CHECK antigos."""
     mark(tmp_path, "CHECK", {"problems": ["antigo"]})
     mark(tmp_path, "DONE")
     clear_markers(tmp_path)
@@ -153,6 +173,7 @@ def test_saturation_probe_is_valid_on_any_cpu():
 
 
 def test_download_nlm_parses_both_quote_styles(monkeypatch):
+    """A listagem da NLM aceita aspas simples e duplas e ignora a pasta acima."""
     spec = importlib.util.spec_from_file_location("download_nlm", ROOT / "scripts" / "download_nlm.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

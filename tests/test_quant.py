@@ -19,11 +19,13 @@ ARM_B = {"op_types": ["Conv", "Gemm"], "exclude_output_ops": ["Gemm"]}
 
 
 def _inputs(n, size=32, seed=0):
+    """Entradas gaussianas de semente fixa."""
     return torch.from_numpy(np.random.default_rng(seed).standard_normal((n, 3, size, size)).astype(np.float32))
 
 
 @pytest.mark.parametrize("arch", ["resnet50", "mobilenet_v2", "efficientnet_b0", "densenet121"])
 def test_bn_fold(arch):
+    """Incorporar a normalização às convoluções não muda o logit."""
     torch.manual_seed(0)
     model = randomize_bn(build_model(arch, pretrained=False))
     x = _inputs(2, 64)
@@ -38,6 +40,7 @@ def test_bn_fold(arch):
 
 
 def test_fq_off_identity(tiny):
+    """Com a quantização desligada, o modelo preparado equivale ao FP32."""
     x = _inputs(4)
     q = prepare_fakequant(tiny)
     with torch.no_grad():
@@ -46,6 +49,7 @@ def test_fq_off_identity(tiny):
 
 
 def test_fq_grid(tiny):
+    """Pesos e ativações ficam em até 255 e 256 níveis, e ligar a quantização muda a saída."""
     q = prepare_fakequant(tiny)
     calibrate(q, [_inputs(4, seed=s) for s in range(3)])
     for _, m in fq_modules(q):
@@ -61,11 +65,13 @@ def test_fq_grid(tiny):
 
 
 def test_fq_grad(tiny):
+    """O gradiente chega à camada alvo com a quantização ligada."""
     q = prepare_fakequant(tiny)
     calibrate(q, [_inputs(4)])
     store = {}
     layer = q.block
     def fwd(m, i, o):
+        """Guarda o gradiente da saída da camada."""
         o.register_hook(lambda g: store.__setitem__("g", g))
 
     h = layer.register_forward_hook(fwd)
@@ -76,6 +82,7 @@ def test_fq_grad(tiny):
 
 
 def test_act_qparams_matches_ort_formula():
+    """Escala e ponto zero coincidem com os do ONNX Runtime."""
     from onnxruntime.quantization.quant_utils import compute_scale_zp
 
     for lo, hi in [(-1.3, 2.7), (0.0, 5.0), (-4.0, -1.0), (0.1, 0.2)]:
@@ -86,6 +93,7 @@ def test_act_qparams_matches_ort_formula():
 
 
 def test_load_scales_roundtrip(tiny):
+    """Restaurar as escalas exportadas reproduz a mesma saída, bit a bit."""
     q = prepare_fakequant(tiny)
     calibrate(q, [_inputs(4)])
     x = _inputs(3, seed=5)
@@ -98,10 +106,14 @@ def test_load_scales_roundtrip(tiny):
 
 
 class _Reader(CalibrationDataReader):
+    """Leitor de calibração a partir de tensores prontos."""
+
     def __init__(self, batches):
+        """Guarda os lotes em numpy."""
         self.batches, self.i = [{"input": b.numpy()} for b in batches], 0
 
     def get_next(self):
+        """Próximo lote, ou None no fim (contrato do `CalibrationDataReader`)."""
         if self.i >= len(self.batches):
             return None
         self.i += 1
@@ -109,6 +121,7 @@ class _Reader(CalibrationDataReader):
 
 
 def test_onnx_parity(tmp_path):
+    """O modelo exportado dá o mesmo logit do PyTorch, dentro da tolerância."""
     torch.manual_seed(0)
     model = randomize_bn(build_model("mobilenet_v2", pretrained=False))
     export_onnx(folded_fp32(model), tmp_path / "m.onnx", 64)
@@ -120,6 +133,7 @@ def test_onnx_parity(tmp_path):
 
 
 def test_arm_parity(tiny, tmp_path):
+    """Os braços A e B quantizam os mesmos tensores com as mesmas escalas e quase os mesmos logits."""
     calib = [_inputs(4, seed=s) for s in range(4)]
     q = prepare_fakequant(tiny)
     calibrate(q, calib)
@@ -154,6 +168,7 @@ def test_arm_parity(tiny, tmp_path):
 
 
 def test_target_layers_resolution():
+    """A camada alvo de cada arquitetura tem 16 × 16 posições com entrada de 512 × 512."""
     for arch in ("resnet50", "mobilenet_v2", "efficientnet_b0", "densenet121"):
         m = build_model(arch, pretrained=False).eval()
         feats = {}
@@ -167,6 +182,7 @@ def test_target_layers_resolution():
 
 
 def test_logit_mismatch_is_relative():
+    """A discrepância é relativa à escala dos logits, com piso 1."""
     from quantcam.evaluate import logit_mismatch
 
     big = np.array([210.0, -3.0])

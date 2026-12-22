@@ -22,6 +22,7 @@ def deep_merge(base: dict, override: dict) -> dict:
 
 
 def _load_with_base(path: Path) -> dict:
+    """Lê um YAML e o mescla sobre o arquivo indicado em `base`, recursivamente."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     base = data.pop("base", None)
     if base:

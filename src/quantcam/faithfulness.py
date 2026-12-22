@@ -25,6 +25,7 @@ def gaussian_blur(x01: torch.Tensor, sigma: float) -> torch.Tensor:
 
 
 def _curve_inputs(x01: torch.Tensor, blur: torch.Tensor, sal: torch.Tensor, steps: int):
+    """Imagens dos `steps` + 1 pontos da deleção e da inserção, trocando os pixels por ordem de relevância."""
     hw = sal.numel()
     order = torch.argsort(sal.flatten(), descending=True, stable=True)
     ranks = torch.empty_like(order)
@@ -38,6 +39,7 @@ def _curve_inputs(x01: torch.Tensor, blur: torch.Tensor, sal: torch.Tensor, step
 
 @torch.no_grad()
 def _probs(model, x01: torch.Tensor, batch: int) -> torch.Tensor:
+    """Probabilidade de TB de cada imagem, em lotes."""
     out = []
     for i in range(0, x01.shape[0], batch):
         out.append(torch.sigmoid(model(normalize(x01[i:i + batch])).reshape(-1).double()))

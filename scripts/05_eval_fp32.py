@@ -19,6 +19,7 @@ from quantcam.seed import set_fp32_strict
 
 
 def main():
+    """Avalia cada modelo FP32 no desenvolvimento e na validação e fixa o limiar na primeira vez."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "05_eval_fp32")
     set_fp32_strict(True)
@@ -39,6 +40,7 @@ def main():
         model = load_weights(build_model(arch, pretrained=False), rdir / "best.pt", device).to(device).eval()
 
         def predict(ids):
+            """Logits de `ids` no modelo atual, com lote menor se faltar memória na GPU."""
             return with_oom_retry(lambda b: predict_logits(model, store, ids, b, device), cfg["batch_eval"][arch], logger)
 
         dev_logits = predict(dev["image_id"])

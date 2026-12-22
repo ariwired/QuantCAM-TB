@@ -6,7 +6,8 @@ No modo real o ONNX Runtime converte a ativação para u8 e usa o núcleo u8 × 
 usa VPMADDUBSW, que soma pares de produtos em int16 com saturação: com ativação 255 e peso 127, cada par vale
 64770 e passa de 32767. Com VNNI (acumulação direta em int32) os dois modos coincidem.
 
-Uso: `python scripts/sonda_saturacao_int8.py`. Sai com código 1 se houver saturação. Não lê dados nem grava nada.
+Uso: `python scripts/sonda_saturacao_int8.py`. Sai com código 0 sem saturação, 1 com saturação e 2 se o modo real
+não usou o núcleo INT8 (nada foi testado). Não lê dados nem grava nada.
 """
 
 import collections
@@ -58,6 +59,7 @@ def build_probe(cin: int = CIN) -> bytes:
 
 
 def _session(model: bytes, real: bool, optimized_path: str | None = None) -> ort.InferenceSession:
+    """Sessão de uma thread, com otimização completa (`real`) ou sem otimização de grafo."""
     so = ort.SessionOptions()
     so.intra_op_num_threads = 1
     so.log_severity_level = 3
@@ -88,6 +90,7 @@ def run_probe() -> dict:
 
 
 def main() -> int:
+    """Mostra as saídas e devolve 0 (sem saturação), 1 (saturação) ou 2 (núcleo INT8 não testado)."""
     r = run_probe()
     print(f"onnxruntime {ort.__version__}")
     print(f"esperado {r['expected']}\nemul     {r['emul']}\nreal     {r['real']}")

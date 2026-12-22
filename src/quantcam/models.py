@@ -19,12 +19,14 @@ class DenseNetTB(nn.Module):
     """
 
     def __init__(self, base: nn.Module):
+        """Aproveita `features` do modelo base, acrescenta a ReLU e cria a saída de um logit."""
         super().__init__()
         self.features = base.features
         self.features.add_module("relu5", nn.ReLU(inplace=False))
         self.classifier = nn.Linear(base.classifier.in_features, 1)
 
     def forward(self, x):
+        """Um logit por imagem."""
         f = self.features(x)
         return self.classifier(torch.flatten(F.adaptive_avg_pool2d(f, 1), 1))
 

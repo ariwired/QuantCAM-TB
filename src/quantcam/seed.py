@@ -18,6 +18,7 @@ def seed_everything(seed: int) -> None:
 
 
 def _has_new_precision_api() -> bool:
+    """Indica se esta versão do PyTorch tem `fp32_precision`, que substitui `allow_tf32`."""
     return hasattr(torch.backends.cudnn, "conv") and hasattr(torch.backends.cudnn.conv, "fp32_precision")
 
 

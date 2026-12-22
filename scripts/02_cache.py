@@ -26,6 +26,7 @@ def build_cache(cfg, man: pd.DataFrame, dst: Path, logger) -> pd.DataFrame:
                                     shape=(len(man), size, size))
 
     def work(i):
+        """Pré-processa a imagem `i`, grava na posição dela no cache e devolve suas informações."""
         row = man.iloc[i]
         img, info = preprocess_image(Path(roots[row["source_root"]]) / row["rel_path"], size)
         arr[int(row["cache_idx"])] = img
@@ -67,6 +68,7 @@ def preview(cache: np.ndarray, man: pd.DataFrame, path: Path, seed: int) -> None
 
 
 def main():
+    """Gera o cache, as grades e os hashes das três bases; para se houver imagem constante ou saturada."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "02_cache")
     ctrl = cli.stage_dir(runs, "02_cache")

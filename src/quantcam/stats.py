@@ -14,6 +14,7 @@ def bootstrap_indices(n: int, reps: int, seed: int) -> np.ndarray:
 
 
 def _ci(boot: np.ndarray, alpha: float = 0.05) -> tuple[float, float]:
+    """Intervalo de confiança de 1 − `alpha` pelos quantis do bootstrap, sem os valores não finitos."""
     boot = boot[np.isfinite(boot)]
     if boot.size == 0:
         return float("nan"), float("nan")

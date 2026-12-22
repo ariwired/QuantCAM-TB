@@ -9,6 +9,7 @@ from quantcam.stats import (delta_auroc_ci, holm, iev, mean_diff_ci, median_ci, 
 
 
 def test_threshold():
+    """O limiar é o maior que mantém a sensibilidade pedida."""
     rng = np.random.default_rng(0)
     y = np.r_[np.ones(37), np.zeros(80)].astype(int)
     s = np.r_[rng.normal(1, 1, 37), rng.normal(0, 1, 80)]
@@ -22,6 +23,7 @@ def test_threshold():
 
 
 def test_auroc_matches_sklearn():
+    """A AUROC coincide com a do scikit-learn, inclusive com empates e em lote."""
     rng = np.random.default_rng(1)
     y = rng.integers(0, 2, 200)
     s = rng.normal(size=200) + y
@@ -31,6 +33,7 @@ def test_auroc_matches_sklearn():
 
 
 def test_binary_metrics_and_ece():
+    """Predições perfeitas e confiantes dão métricas 1 e ECE perto de zero."""
     y = np.array([0, 0, 1, 1])
     m = binary_metrics(y, np.array([-5.0, -5.0, 5.0, 5.0]), 0.0)
     assert m["auroc"] == 1 and m["sensitivity"] == 1 and m["specificity"] == 1
@@ -39,6 +42,7 @@ def test_binary_metrics_and_ece():
 
 
 def test_iev():
+    """Distâncias iguais dão IEV 1 (indistinguível); o triplo da referência é instável."""
     rng = np.random.default_rng(2)
     d = rng.random(400) * 0.1
     r = iev(d, d.copy(), 200, 0)
@@ -74,12 +78,14 @@ def test_mean_diff_ci_on_binary_hits():
 
 
 def test_holm():
+    """Os valores de Holm batem com a conta à mão, e NaN é preservado."""
     adj = holm([0.01, 0.04, 0.03, np.nan])
     assert np.allclose(adj[:3], [0.03, 0.06, 0.06])
     assert np.isnan(adj[3])
 
 
 def test_wilcoxon_and_median_ci():
+    """Séries iguais dão p = 1, um deslocamento dá p baixo e o intervalo contém a mediana."""
     x = np.arange(30.0)
     assert wilcoxon_paired(x, x) == 1.0
     assert wilcoxon_paired(x, x + 1) < 0.001
@@ -88,6 +94,7 @@ def test_wilcoxon_and_median_ci():
 
 
 def test_delta_auroc_zero_when_identical():
+    """Modelos idênticos dão ΔAUROC e intervalo iguais a zero."""
     rng = np.random.default_rng(3)
     y = rng.integers(0, 2, 100)
     s = rng.normal(size=100) + y
