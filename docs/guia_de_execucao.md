@@ -4,7 +4,7 @@ Este guia é para quem quer rodar os experimentos. Não edite código nem config
 
 ## Antes de começar
 
-- Windows com GPU NVIDIA (foram usadas RTX 3050 6VRAM e RTX 5060 8VRAM) e driver atualizado (a RTX 5060 exige driver com suporte a CUDA 12.8 ou superior).
+- Windows com GPU NVIDIA e driver atualizado. Os resultados do estudo foram gerados numa RTX 5060 (8 GB de VRAM), que exige driver com suporte a CUDA 12.8 ou superior. Um notebook com RTX 3050 (6 GB) serviu só para a conferência no processador com VNNI, sem usar a GPU.
 - 30 GB livres em disco (zips, dados descompactados, cache e saídas).
 - Python 3.12 instalado.
 - Desative a suspensão automática do Windows nas noites de execução.
