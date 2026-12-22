@@ -19,7 +19,7 @@ O protótipo é o pipeline deste repositório. Ele treina os modelos de triagem,
 
 | Pergunta | Como o pipeline mede | O que o estudo encontrou (validação interna) |
 | --- | --- | --- |
-| O INT8 ainda separa quem tem tuberculose? | variação da AUROC, com margem de 0,01, em 90 modelos INT8 por rede (3 sementes × 6 tipos de amostra de calibração × 5 sorteios) | ficaram na margem 85 dos 90 da ResNet-50 e 7 dos 90 da MobileNetV2 |
+| O INT8 ainda separa quem tem tuberculose? | variação da AUROC, com margem de 0,01, em 90 modelos INT8 simulados por rede (3 sementes × 6 tipos de amostra de calibração × 5 sorteios) | ficaram na margem 85 dos 90 da ResNet-50 e 7 dos 90 da MobileNetV2 |
 | O limiar de triagem continua valendo? | sensibilidade no limiar fixado no FP32 | caiu de cerca de 0,87 para medianas de 0,61 a 0,77 na ResNet-50 (de 0,17 a 0,91 entre os 90 modelos) e de 0,03 a 0,50 na MobileNetV2, conforme a amostra de calibração. Refeito em metade da validação e testado na outra, voltou a 0,89, com especificidade mediana de 0,99 na ResNet-50 e 0,89 na MobileNetV2, em que chega a cair a 0,45 (análise exploratória) |
 | O mapa mudou mais do que já mudaria sem quantizar? | índice de excesso de variação (IEV) | mudou mais que entre amostras de calibração e menos que entre sementes de treino (na MobileNetV2 com a amostra balanceada, sem diferença clara em relação às sementes). Só nas 200 imagens com tuberculose, duas das seis calibrações da MobileNetV2 mudaram o mapa mais que a troca de semente: a balanceada (IEV de 1,38) e, com efeito menor e em só duas das três sementes, a de 512 imagens (IEV de 1,13). A análise é exploratória |
 | A simulação vale para o processador de destino? | o mesmo INT8 no ONNX Runtime, em modo emulado (arredonda, mas calcula em ponto flutuante) e real (calcula em INT8) | o emulado acompanhou a simulação (correlação de 0,974 a 0,999), embora 3 das 18 verificações tenham falhado no critério de concordância; o real, numa CPU sem VNNI (instruções próprias para INT8), não acompanhou (0,56 a 0,87) |
@@ -47,7 +47,7 @@ As hipóteses testadas são cinco:
 | --- | --- | --- |
 | P1 | A queda de AUROC no INT8 fica abaixo de 0,01 na maioria das arquiteturas | só valeu na ResNet-50 |
 | P2 | O mapa muda além da variação entre sementes, mesmo com AUROC preservada | refutada na ResNet-50; na MobileNetV2, a premissa de AUROC preservada não vale |
-| P3 | Tamanho e composição da amostra de calibração mudam o mapa além da variação entre repetições | confirmada |
+| P3 | Tamanho e composição da amostra de calibração mudam o mapa além da variação entre repetições | apoiada: os 36 contrastes entre calibrações foram significativos, mas o teste usa a média das repetições e não compara com a variação entre elas |
 | P4 | A localização muda menos que o mapa, e mais em lesões pequenas | inconclusiva quanto ao tamanho da lesão |
 | P5 | A instabilidade é maior nas bases externas | inconclusiva, porque o FP32 não generalizou |
 
@@ -142,7 +142,7 @@ shenzhen.csv     64da301e7a22af273c6b2dce518a1db8b7934fd3398e0a568ad5f8e58031fb2
 montgomery.csv   c410cc4f4a445c392c967c5ab751a3a75ab6a7a48f2618433b4d87254e7e2cc6
 ```
 
-O passo a passo em três rodadas, com o que conferir e o que fazer em caso de erro, está em [docs/guia_de_execucao.md](docs/guia_de_execucao.md).
+O passo a passo em três rodadas, com o que conferir e o que fazer em caso de erro, está em [docs/guia_de_execucao.md](docs/guia_de_execucao.md). O guia foi escrito para a máquina do estudo: quem clonou o repositório pode ignorar o zip, os envios e as esperas por mensagem.
 
 Para quem mantém o código:
 
