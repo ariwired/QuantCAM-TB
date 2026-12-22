@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "Se este trabalho ou o código forem úteis para você, cite como abaixo."
+type: software
+title: "QuantCAM-TB: CNNs quantizadas (INT8) e estabilidade do Grad-CAM na triagem de tuberculose em raio-X de tórax"
+authors:
+  - family-names: "Leão"
+    given-names: "Arianny Raphaelly Paiva"
+  - family-names: "Silva"
+    name-particle: "da"
+    given-names: "Diogo Lopes"
+date-released: 2026-12-22
+url: "https://github.com/ariwired/QuantCAM-TB"
+repository-code: "https://github.com/ariwired/QuantCAM-TB"
+license: MIT
+keywords:
+  - tuberculose
+  - quantização
+  - inteligência artificial explicável
+  - radiografia de tórax
+  - aprendizado profundo

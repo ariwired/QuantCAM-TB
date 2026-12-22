@@ -150,6 +150,25 @@ Para quem mantém o código:
 - `.\run_smoke.ps1` ensaia todos os estágios com um subconjunto da TBX11K e um "externo" falso, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
 - `python scripts/make_release.py` gera em `dist/` o zip do código para a máquina de execução.
 
+## Como citar
+
+Se este trabalho ou o código forem úteis para você, cite assim (ABNT):
+
+> LEÃO, A. R. P.; SILVA, D. L. da. QuantCAM-TB: CNNs quantizadas (INT8) e estabilidade do Grad-CAM na triagem de tuberculose em raio-X de tórax. [S. l.], 2026. Disponível em: <https://github.com/ariwired/QuantCAM-TB>. Acesso em: dia mês ano.
+
+Em BibTeX:
+
+```bibtex
+@misc{leao2026quantcamtb,
+  author       = {Leão, Arianny Raphaelly Paiva and Silva, Diogo Lopes da},
+  title        = {{QuantCAM-TB}: {CNNs} quantizadas ({INT8}) e estabilidade do {Grad-CAM} na triagem de tuberculose em raio-X de tórax},
+  year         = {2026},
+  howpublished = {\url{https://github.com/ariwired/QuantCAM-TB}}
+}
+```
+
+Quem usar as radiografias deve citar também as bases originais: TBX11K (Liu et al., 2020) e Shenzhen e Montgomery (Jaeger et al., 2014), que estão nas [referências](#referências).
+
 ## Licença
 
 O código e a documentação deste repositório estão sob a [licença MIT](LICENSE): podem ser usados, modificados e redistribuídos, desde que o aviso de autoria seja mantido. A licença não cobre as radiografias, que não são distribuídas aqui. A TBX11K, Shenzhen e Montgomery seguem os termos de quem as publicou.
