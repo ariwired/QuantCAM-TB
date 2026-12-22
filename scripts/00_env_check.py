@@ -18,25 +18,33 @@ from quantcam.seed import fp32_strict, is_fp32_strict, set_fp32_strict
 
 
 class _Tiny(nn.Module):
+    """Rede mínima (duas convoluções, soma residual e linear) para testar a exportação e a quantização."""
+
     def __init__(self):
+        """Cria as camadas."""
         super().__init__()
         self.c1 = nn.Conv2d(3, 8, 3, padding=1)
         self.c2 = nn.Conv2d(8, 8, 3, padding=1)
         self.fc = nn.Linear(8, 1)
 
     def forward(self, x):
+        """Convoluções com ReLU e soma residual, pooling médio global e um logit por imagem."""
         x = torch.relu(self.c1(x))
         x = torch.relu(self.c2(x)) + x
         return self.fc(torch.flatten(nn.functional.adaptive_avg_pool2d(x, 1), 1))
 
 
 class _Reader(CalibrationDataReader):
+    """Leitor de calibração com lotes aleatórios de semente fixa."""
+
     def __init__(self, n):
+        """Sorteia `n` lotes de duas imagens 32 × 32."""
         rng = np.random.default_rng(0)
         self.data = [{"input": rng.standard_normal((2, 3, 32, 32)).astype(np.float32)} for _ in range(n)]
         self.i = 0
 
     def get_next(self):
+        """Próximo lote, ou None no fim (contrato do `CalibrationDataReader`)."""
         if self.i >= len(self.data):
             return None
         self.i += 1
@@ -90,6 +98,7 @@ def check_onnx(results, threads):
 
 
 def main():
+    """Roda as conferências, grava `env_check.json` e sai com código 1 se o ambiente não servir."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "00_env_check")
     results = {"env": environment_info()}

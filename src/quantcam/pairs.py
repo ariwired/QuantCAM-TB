@@ -49,6 +49,7 @@ class MapBank:
     """Carrega mapas `<part>.npz` de várias execuções, conferindo a ordem dos identificadores."""
 
     def __init__(self, runs: Path, part: str, ids: list[str]):
+        """Guarda a pasta, a parte e a ordem esperada das imagens; os mapas só são lidos em `get`."""
         self.runs, self.part, self.ids = runs, part, list(ids)
         self._cache: dict[str, dict] = {}
 
@@ -71,6 +72,7 @@ def similarity_table(bank: MapBank, pairs: pd.DataFrame, device, size: int, frac
         local: dict[str, tuple] = {}
 
         def up(rid):
+            """Mapas ampliados de uma execução no bloco atual de imagens, com cache limitado."""
             if rid not in local:
                 if len(local) > 16:
                     local.clear()

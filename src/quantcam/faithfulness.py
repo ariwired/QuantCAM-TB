@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn.functional as F
 
@@ -24,6 +25,7 @@ def gaussian_blur(x01: torch.Tensor, sigma: float) -> torch.Tensor:
 
 
 def _curve_inputs(x01: torch.Tensor, blur: torch.Tensor, sal: torch.Tensor, steps: int):
+    """Imagens dos `steps` + 1 pontos da deleção e da inserção, trocando os pixels por ordem de relevância."""
     hw = sal.numel()
     order = torch.argsort(sal.flatten(), descending=True, stable=True)
     ranks = torch.empty_like(order)
@@ -37,6 +39,7 @@ def _curve_inputs(x01: torch.Tensor, blur: torch.Tensor, sal: torch.Tensor, step
 
 @torch.no_grad()
 def _probs(model, x01: torch.Tensor, batch: int) -> torch.Tensor:
+    """Probabilidade de TB de cada imagem, em lotes."""
     out = []
     for i in range(0, x01.shape[0], batch):
         out.append(torch.sigmoid(model(normalize(x01[i:i + batch])).reshape(-1).double()))
@@ -63,3 +66,13 @@ def deletion_insertion(model, store, ids, cams: np.ndarray, steps: int, blur_sig
 def random_maps(n: int, shape: tuple[int, int], seed: int) -> np.ndarray:
     """Mapas aleatórios na resolução nativa do Grad-CAM, para o controle da fidelidade."""
     return np.random.default_rng(seed).random((n, *shape)).astype(np.float32)
+
+
+def faithfulness_long(run_id: str, ids, res: dict, suffix: str = "") -> pd.DataFrame:
+    """Tabela longa (execução, imagem, métrica, valor) de um resultado de `deletion_insertion`.
+
+    O sufixo identifica a origem: vazio para o modelo com o próprio mapa, `_random` para o controle com mapas
+    aleatórios e `_fp32_model` para o mapa INT8 avaliado no modelo FP32.
+    """
+    return pd.concat([pd.DataFrame({"run_id": run_id, "image_id": list(ids), "metric": f"{k}{suffix}", "value": v})
+                      for k, v in res.items()], ignore_index=True)

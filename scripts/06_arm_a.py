@@ -46,6 +46,7 @@ def gradient_check(q, store, ids, device) -> dict:
 
 
 def main():
+    """Calibra e avalia as configurações pendentes de cada modelo; marca CHECK se a identidade ou o gradiente falhar."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, device = cli.setup(args, "06_arm_a")
     set_fp32_strict(True)

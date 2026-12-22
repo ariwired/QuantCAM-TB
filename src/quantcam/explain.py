@@ -26,6 +26,7 @@ def explain_model(cfg: dict, runs, arch: str, seed: int, store, ids: list[str], 
     checks = {}
 
     def run(rid, m, lay, noise=0.0):
+        """Calcula e grava os mapas de uma execução, pulando a que já terminou."""
         d = maps_dir(runs, rid)
         if has_marker(d, marker) and not force:
             return
@@ -37,9 +38,19 @@ def explain_model(cfg: dict, runs, arch: str, seed: int, store, ids: list[str], 
         mark(d, marker, {"n": len(ids)})
 
     base = fp32_run_id(arch, seed)
-    first = ids[:min(len(ids), batch)]
-    c1, _ = compute_cams(model, layer, store, first, batch, device)
-    c2, _ = compute_cams(model, layer, store, first, batch, device)
+
+    def twice(b):
+        """Mapas do primeiro lote calculados duas vezes, com o mesmo tamanho de lote.
+
+        Passa por `with_oom_retry`, como os demais mapas: se faltar memória na GPU, as duas passadas
+        são refeitas com o lote menor.
+        """
+        first = ids[:min(len(ids), b)]
+        return (compute_cams(model, layer, store, first, b, device)[0],
+                compute_cams(model, layer, store, first, b, device)[0])
+
+    c1, c2 = with_oom_retry(twice, batch, logger)
+    first = ids[:len(c1)]
     checks["deterministic"] = bool(np.array_equal(c1, c2))
     checks["max_repeat_diff"] = float(np.max(np.abs(c1.astype(np.float32) - c2.astype(np.float32)))) if len(first) else 0.0
     run(base, model, layer)

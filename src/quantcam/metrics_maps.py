@@ -25,6 +25,7 @@ def upsample_maps(cams: np.ndarray, size: int, device) -> tuple[torch.Tensor, to
 
 
 def _nan_where(values: torch.Tensor, valid: torch.Tensor) -> np.ndarray:
+    """Valores em numpy, com NaN nos mapas inválidos."""
     v = values.double().cpu().numpy()
     v[~valid.cpu().numpy()] = np.nan
     return v
@@ -50,6 +51,7 @@ def ssim(a: torch.Tensor, b: torch.Tensor, win: int = 7, data_range: float = 1.0
     cov_norm = win * win / (win * win - 1)
 
     def pool(t):
+        """Média em janelas de `win` × `win`, sem preenchimento."""
         return F.avg_pool2d(t, win, stride=1)
 
     ux, uy = pool(a), pool(b)

@@ -11,8 +11,8 @@ Estrutura gerada:
 
 Arquivos já baixados são pulados; se a conexão cair, basta rodar de novo.
 """
+import argparse
 import re
-import sys
 import time
 import pathlib
 import urllib.request
@@ -40,6 +40,7 @@ ALVOS = {
 
 
 def abrir(url, tentativas=3):
+    """Conteúdo de `url`, com até `tentativas` tentativas e espera crescente entre elas."""
     for t in range(tentativas):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
@@ -51,12 +52,16 @@ def abrir(url, tentativas=3):
 
 
 def listar(pasta_url):
+    """Arquivos e subpastas listados no `index.html` de uma pasta do servidor.
+
+    O servidor da NLM usa aspas simples ou duplas no `href`, conforme a pasta; as duas são aceitas.
+    """
     html = abrir(pasta_url + "index.html").decode("utf-8", "ignore")
     arquivos, pastas = set(), set()
-    for href in re.findall(r'href="([^"]+)"', html):
+    for href in re.findall(r"""href=['"]([^'"]+)['"]""", html):
         url = urllib.parse.urljoin(pasta_url + "index.html", href)
         if not url.startswith(pasta_url):
-            continue  
+            continue
         if url.endswith("/index.html"):
             url = url[: -len("index.html")]
         if url.endswith("/"):
@@ -68,6 +73,7 @@ def listar(pasta_url):
 
 
 def baixar(url, destino):
+    """Baixa `url` para `destino`, pulando o que já existe; grava em `.part` e renomeia no fim."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     if destino.exists() and destino.stat().st_size > 0:
         return "pulado"
@@ -78,6 +84,7 @@ def baixar(url, destino):
 
 
 def baixar_pasta(pasta_url, destino):
+    """Baixa uma pasta do servidor e as subpastas dela."""
     arquivos, pastas = listar(pasta_url)
     if not arquivos and not pastas:
         print(f"AVISO: nada listado em {pasta_url} (confira o formato do index.html)")
@@ -90,7 +97,10 @@ def baixar_pasta(pasta_url, destino):
 
 
 def main():
-    raiz = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "dados")
+    """Baixa as duas bases e confere o número de imagens de cada uma."""
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("raiz", nargs="?", default="dados", help="Pasta de destino (padrão: dados)")
+    raiz = pathlib.Path(p.parse_args().raiz)
     for base, itens in ALVOS.items():
         for item in itens:
             url = BASE + item

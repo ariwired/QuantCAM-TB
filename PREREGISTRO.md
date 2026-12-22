@@ -84,7 +84,8 @@ Correção de Holm dentro de cada hipótese. Tamanho de efeito como diferença d
 
 - Medida por imagem; resumo por mediana; IC 95% por bootstrap de imagens com 2.000 reamostragens.
 - **IEV:** mediana de (1 − Pearson) FP32 × INT8 dividida pela mesma mediana na referência (R1, R2 ou R3),
-  pareado por imagem; o mapa é classificado como instável quando o IC 95% do IEV exclui 1.
+  pareado por imagem; o mapa é classificado como instável quando o IC 95% do IEV exclui 1 (leitura corrigida
+  na seção 10).
 - Margem de não inferioridade do AUROC: 0,01.
 - **Estratos:** classe prevista igual ou diferente entre FP32 e INT8; tercis de confiança do FP32; classe
   verdadeira; subtipo de TB; tercis de área da caixa; base (interna, Shenzhen, Montgomery).
@@ -115,3 +116,85 @@ Hashes SHA-256 (fins de linha normalizados) de `runs/manifests/prereg_hashes.jso
 
 A configuração completa está em `configs/minimo.yaml` e `configs/completo.yaml`; a versão do código que gerou
 cada resultado fica registrada pela impressão digital em `env.json`.
+
+## 10. Correções declaradas depois da execução (01/12/2026)
+
+Feitas depois das rodadas 2 e 3, na revisão dos resultados, e ampliadas nas datas indicadas em cada item. São
+declaradas aqui; o artigo cita as que afetam a leitura dos resultados. Os dados, os modelos, os mapas e os conjuntos não mudaram, e nenhum IEV, intervalo, valor p ou métrica de
+desempenho já calculado muda (conferido refazendo o estágio 12 sobre o pacote final).
+
+1. **Leitura do IEV.** A regra da seção 7 ("instável quando o IC exclui 1") também marcava como instável o IEV
+   com IC todo abaixo de 1, que significa o oposto: o INT8 muda o mapa menos que a referência. A leitura passa a
+   ser unilateral: instável quando o IC fica todo acima de 1, mais estável que a referência quando fica todo
+   abaixo de 1 e indistinguível quando contém 1. É a leitura que a própria P2 já supunha ("IEV contra R1 sem
+   exceder 1" a refuta).
+2. **Sentido dos testes.** Os testes de Wilcoxon e Mann-Whitney são bilaterais; o resumo passa a separar os
+   significativos pelo sentido do efeito, em vez de contá-los juntos.
+3. **Acerto do pico (P4).** Para um desfecho 0/1, a diferença de medianas é quase sempre 0 [0; 0]. O tamanho de
+   efeito passa a ser a diferença de médias (diferença de proporções) com IC por bootstrap. O valor de cada
+   imagem é a média entre sementes e repetições, então as diferenças não se limitam a ±1, e o teste segue sendo o
+   de Wilcoxon (uma versão anterior deste item o dizia equivalente ao de McNemar; nenhum valor p mudou). As demais métricas da P4 não mudam.
+4. **Fidelidade.** Comparar cada modelo com o próprio mapa mistura a qualidade do mapa com a reação de cada
+   modelo à imagem borrada. Acrescenta-se a avaliação dos mapas INT8 no modelo FP32 (os dois mapas no mesmo
+   modelo) e o resultado é separado por classe verdadeira, além do total já previsto.
+5. **Implementação do Grad-CAM.** O gradiente passa a vir de `torch.autograd.grad` em relação à ativação da camada
+   alvo, sem gancho de tensor, o que elimina um vazamento de memória. Os mapas são idênticos, bit a bit, aos da
+   implementação usada nas rodadas (conferido com os pesos reais, em FP32 e INT8 simulado).
+6. **Modo B-real.** A divergência entre B-emul e B-real na CPU de execução (AVX2 sem VNNI) é atribuída à
+   saturação em int16 do núcleo u8 × s8 do ONNX Runtime; com os mesmos pesos, código e versão do ONNX Runtime,
+   numa CPU sem essa saturação os dois modos concordam (correlação dos logits ≥ 0,999). Os resultados do B-real
+   são relatados como dependentes do processador, e não como o efeito do INT8 em geral.
+7. **Mudança de domínio no teste externo (análise acrescentada, 05/12/2026).** O AUROC FP32 nas bases
+   externas ficou perto ou abaixo do acaso (ResNet-50 em Shenzhen: 0,378). O pré-processamento externo não
+   muda e o teste externo não é refeito; acrescenta-se só um diagnóstico descritivo
+   (`report/dominio_externo.csv`), feito com o que os estágios 02 e 11 já gravaram: por arquitetura e base, a
+   AUROC do logit médio das sementes, a AUROC da faixa de intensidade da imagem reduzida sozinha
+   (`out_range`, de `manifests/bit_depths.csv`), a correlação do logit com essa faixa e com a proporção
+   altura/largura da imagem original, e quantas imagens são retrato e paisagem. Na TBX11K a faixa sozinha separa
+   as classes (AUROC 0,726); em Shenzhen o sentido se inverte (0,194), e na ResNet-50 o logit acompanha a faixa
+   (correlação 0,48). Em Montgomery há imagens nas duas orientações, o redimensionamento para quadrado não
+   preserva a proporção e o logit da ResNet-50 se correlaciona −0,66 com ela. O artigo relata isso como
+   limitação de validade externa (atalho de aquisição), não como resultado da quantização.
+
+Itens acrescentados em 22/12/2026, numa releitura do protocolo, do código e dos dados brutos. Nenhum número já
+publicado muda.
+
+8. **Piloto antes do registro.** Em 29/11/2026, das 13:28 às 13:32, a ResNet-50 FP32 foi treinada por 3 épocas só
+   para medir a velocidade. O piloto não entra em nenhum resultado nem está no pacote. O texto completo deste
+   protocolo entrou no Git às 17:03 (cf7b808), os hashes dos conjuntos às 17:36 (ec7c432) e a versão final às 17:52
+   (f48dc45); o treino do estudo começou às 17:55. O código dos testes de P1 a P5, a margem de 0,01 e o desvio do
+   ruído de R3 já estavam no repositório às 10:21 (e45edf4), antes do piloto, e não mudaram até f48dc45. Onde este
+   documento diz "antes de qualquer modelo ser treinado", leia-se antes do primeiro treino completo.
+9. **Semente da camada final.** Nas execuções publicadas, a camada de saída era criada antes de a semente ser
+   fixada, e por isso os pesos iniciais dela não seguem a semente 0, 1 ou 2. Os três modelos de cada arquitetura
+   continuam sendo treinos independentes e R1 segue válida; o que se perde é a repetição exata do treino. O código
+   atual fixa a semente antes de criar o modelo (`new_model`, em `train.py`).
+10. **Sobreposição em R2.** As amostras de calibração são sorteadas do mesmo conjunto de desenvolvimento e repetem
+    imagens entre sorteios: em média 52% com 512 imagens, 37% só com tuberculose, 12% com 128, 11% na balanceada e
+    4% com 32. Isso reduz a variação de R2 e infla o IEV contra ela, sobretudo nos dois primeiros casos.
+11. **`CHECK` aceito antes do teste externo.** A verificação entre o braço A e o B-emul falhou em 3 das 18
+    combinações, todas da ResNet-50. As pendências foram aceitas por prazo em 30/11/2026, sem revisão prévia, com o
+    motivo gravado em `EXTERNAL_DONE`; a análise da causa veio depois (item 6).
+12. **Versões do código.** Impressões digitais gravadas nos resultados publicados:
+
+    | Impressão digital | O que gerou | Onde está o código |
+    | --- | --- | --- |
+    | `77d171359957` | manifestos e sorteios | não corresponde a nenhum commit |
+    | `dd4a44d46c99` | treino FP32 e modelos INT8 | commits f48dc45 e 453333b |
+    | `d203c1ea8453` | mapas, fidelidade, teste externo e pacotes | pasta `codigo_executado/` do pacote de entrega; difere da anterior só por um `store.clear()` em `cam.py` |
+
+    As tabelas do estágio 12 não têm marcador próprio; vale a impressão digital do `bundle.json`.
+13. **Análises exploratórias (estágio 13).** Não estavam previstas e foram feitas depois de ver os resultados, por
+    isso não mudam o veredito de nenhuma hipótese. Usam só predições e tabelas da validação interna.
+    - *Limiar refeito.* O limiar é escolhido em metade da validação e testado na outra, em 50 divisões. No braço A, a
+      sensibilidade mediana volta a 0,89 nas duas redes, com especificidade mediana de 0,99 na ResNet-50 (0,95 a
+      1,00 entre os modelos) e de 0,89 na MobileNetV2 (0,45 a 0,98).
+    - *IEV por classe.* Nas 200 imagens com tuberculose, a MobileNetV2 com a amostra balanceada tem IEV contra R1 de
+      1,38 [1,28; 1,46], acima de 1 nas três sementes. Na sobreposição dos 20% mais ativos o valor é 1,06 [1,02;
+      1,11], acima de 1 com clareza em uma das três sementes, e no SSIM é 0,87. Com 512 imagens é 1,13 [1,05; 1,20],
+      abaixo de 1 numa das sementes. Na ResNet-50, fica abaixo de 0,35 em todas as calibrações.
+    - *Acerto do pico por semente, FP32.* ResNet-50: 0,40, 0,01 e 0,30; MobileNetV2: 0,02, 0,20 e 0,085. As caixas
+      ocupam em média 9,8% da imagem, que é o acerto esperado de um ponto ao acaso.
+    - *AUROC em faixas de intensidade parecida.* Dentro de cada quinto da faixa de intensidade, a AUROC do FP32 fica
+      entre 0,97 e 1,00. A intensidade sozinha não explica o desempenho interno, mas isso não descarta outros
+      atalhos de aquisição.

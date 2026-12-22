@@ -33,6 +33,7 @@ def predictions(cfg, runs, arch, store, ext: pd.DataFrame, device, logger) -> pd
     frames = []
 
     def add(rid, seed, logits):
+        """Acrescenta as predições de uma execução, com o limiar do FP32 da mesma semente."""
         thr = load_threshold(runs, arch, seed)
         df = preds_frame(ids, ext["label"], logits, thr)
         df.insert(0, "run_id", rid)
@@ -57,6 +58,7 @@ def predictions(cfg, runs, arch, store, ext: pd.DataFrame, device, logger) -> pd
 
 
 def main():
+    """Recusa CHECK pendente e repetição sem motivo; grava predições, mapas e métricas externas por arquitetura."""
     p = cli.parser(__doc__)
     p.add_argument("--rerun-reason", default=None)
     p.add_argument("--accept-check", default=None)

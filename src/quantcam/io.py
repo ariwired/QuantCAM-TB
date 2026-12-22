@@ -48,6 +48,7 @@ def r3_run_id(arch: str, seed: int) -> str:
 
 
 def _json_default(o):
+    """Converte valores do numpy e caminhos para tipos que o JSON aceita."""
     if isinstance(o, np.generic):
         return o.item()
     if isinstance(o, np.ndarray):
@@ -98,7 +99,7 @@ def mark(d: Path, name: str = "DONE", info: dict | None = None) -> None:
 
 
 def clear_markers(d: Path) -> None:
-    """Remove DONE e CHECK de uma pasta (usado quando a etapa é refeita com `--force`)."""
+    """Remove DONE e CHECK de uma pasta, para que a etapa refeita não herde marcadores da execução anterior."""
     for name in ("DONE", "CHECK"):
         p = Path(d) / name
         if p.exists():
@@ -106,6 +107,7 @@ def clear_markers(d: Path) -> None:
 
 
 def _run(cmd, cwd=ROOT) -> str:
+    """Saída padrão de um comando, ou texto vazio se ele não rodar ou passar de 120 s."""
     try:
         return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120).stdout.strip()
     except (OSError, subprocess.SubprocessError):
@@ -155,14 +157,27 @@ def environment_info() -> dict:
         info["ram_gb"] = round(psutil.virtual_memory().total / 2**30, 1)
     except ImportError:
         pass
-    info["pip_freeze"] = _run([sys.executable, "-m", "pip", "freeze"]).splitlines()
+    info["pip_freeze"] = _run([sys.executable, "-m", "pip", "freeze"]).splitlines() or installed_packages()
     return info
+
+
+def installed_packages() -> list[str]:
+    """Pacotes instalados (`nome==versão`) lidos dos metadados, para ambientes sem pip (por exemplo, uv)."""
+    from importlib import metadata
+
+    names = {}
+    for dist in metadata.distributions():
+        name = dist.metadata["Name"]
+        if name:
+            names[name.lower()] = f"{name}=={dist.version}"
+    return [names[k] for k in sorted(names)]
 
 
 class RunDir:
     """Pasta de uma execução: grava `config.yaml`, `env.json`, `log.txt`, `metrics.json` e marcadores."""
 
     def __init__(self, path: Path, cfg: dict):
+        """Guarda a pasta e a configuração, sem gravar nada em disco."""
         self.path = Path(path)
         self.cfg = cfg
 

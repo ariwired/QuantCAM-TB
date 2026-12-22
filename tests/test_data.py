@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,6 +14,7 @@ from quantcam.data import (build_nlm_manifest, build_tbx_manifest, check_counts,
 
 
 def test_manifest_counts(cfg):
+    """Os manifestos seguem as contagens, os rótulos e as caixas das bases, e uma contagem errada interrompe."""
     tbx = build_tbx_manifest(cfg)
     counts = class_counts(tbx, by_split=True)
     check_counts("TBX11K", counts, cfg["expected_counts"]["tbx11k"])
@@ -41,12 +41,14 @@ def test_manifest_counts(cfg):
 
 
 def test_dev_split_is_deterministic(cfg):
+    """A separação do desenvolvimento se repete com a mesma semente."""
     a = build_tbx_manifest(cfg)
     b = build_tbx_manifest(cfg)
     assert a["split"].tolist() == b["split"].tolist()
 
 
 def test_bit_depth(tmp_path):
+    """A escala segue a profundidade real de bits, RGB vira cinza e imagem constante é sinalizada."""
     img16 = np.zeros((40, 40), np.uint16)
     img16[:, 20:] = 4095
     write_png(tmp_path / "a.png", img16)
@@ -66,6 +68,7 @@ def test_bit_depth(tmp_path):
 
 
 def test_normalize_numpy_matches_torch():
+    """As normalizações em numpy e em torch são idênticas bit a bit."""
     rng = np.random.default_rng(0)
     batch = rng.integers(0, 256, (3, 16, 16), dtype=np.uint8)
     t = normalize(to_unit_tensor(batch, "cpu")).contiguous().numpy()
@@ -73,12 +76,14 @@ def test_normalize_numpy_matches_torch():
 
 
 def _dev_frame():
+    """Desenvolvimento falso com 20 imagens sem TB e 8 com TB."""
     rows = [{"image_id": f"tbx_h{i}", "label": 0} for i in range(20)]
     rows += [{"image_id": f"tbx_tb{i}", "label": 1} for i in range(8)]
     return pd.DataFrame(rows)
 
 
 def test_calib_sets():
+    """As amostras de calibração têm o tamanho e a composição pedidos, são aninhadas e se repetem."""
     cfg = {"calib": {"sizes": [4, 8], "repeats": 3, "compositions": {"size": 4, "kinds": ["nontb", "tb", "balanced"],
                                                                      "repeats": 2}}}
     dev = _dev_frame()
@@ -104,6 +109,7 @@ def test_calib_sets():
 
 
 def test_explain_set_excludes_and_stratifies(cfg):
+    """O conjunto de explicação ignora as excluídas, divide as classes e se repete."""
     tbx = build_tbx_manifest(cfg)
     ext = pd.concat([build_nlm_manifest(cfg, d) for d in ("shenzhen", "montgomery")])
     man = finalize_manifest(pd.concat([tbx, ext]))
@@ -119,6 +125,7 @@ def test_explain_set_excludes_and_stratifies(cfg):
 
 
 def test_tbx_categories_and_subtypes(cfg):
+    """A TB incerta é descartada e os subtipos ativo e latente são preservados."""
     tbx = build_tbx_manifest(cfg)
     first = tbx[tbx["image_id"] == "tbx_tb0001"].iloc[0]
     assert json.loads(first["boxes"]) == [[8.0, 10.0, 28.0, 26.0]]
@@ -130,6 +137,7 @@ def test_tbx_categories_and_subtypes(cfg):
 
 
 def test_tbx_json_fallback_and_nested_root(cfg, fake_data):
+    """Sem as listas, usa os JSON oficiais, mesmo com a base em subpastas."""
     import shutil
 
     nested = fake_data / "download" / "zip" / "TBX11K"
@@ -143,6 +151,7 @@ def test_tbx_json_fallback_and_nested_root(cfg, fake_data):
 
 
 def test_tbx_list_lines_without_folder(cfg):
+    """Aceita listas em que a linha traz só o nome da imagem, sem a pasta da classe."""
     root = Path(cfg["paths"]["tbx11k_root"]) / "TBX11K"
     lst = root / "lists" / "TBX11K_train.txt"
     lines = [l.split("/")[-1].replace(".png", "") + " 0" for l in lst.read_text().splitlines() if l]

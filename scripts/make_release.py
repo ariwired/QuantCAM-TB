@@ -5,7 +5,7 @@ Uso:
     python scripts/make_release.py
 
 Grava `dist/codigo_quantcam-tb_<impressão digital>.zip` com o código, os testes, as configurações (sem
-`configs/paths.yaml`), o README e o `PREREGISTRO.md`.
+`configs/paths.yaml`), o README com a figura, o guia de execução e o `PREREGISTRO.md`.
 """
 
 import sys
@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from quantcam.config import ROOT
 from quantcam.guard import code_files, code_fingerprint
 
-EXTRA = ("README.md", "pyproject.toml", "run_smoke.ps1", ".gitignore", "PREREGISTRO.md")
+EXTRA = ("README.md", "LICENSE", "pyproject.toml", "run_smoke.ps1", ".gitignore", "PREREGISTRO.md",
+         "docs/guia_de_execucao.md", "docs/figuras/arquitetura.png")
 
 
 def release_files() -> list[Path]:

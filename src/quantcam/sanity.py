@@ -14,6 +14,7 @@ from .models import cascade_blocks, randomize_block, target_layer
 
 
 def _calib_batches(store, ids, batch, device):
+    """Lotes normalizados das imagens de calibração."""
     for i in range(0, len(ids), batch):
         yield normalize(to_unit_tensor(store.get(ids[i:i + batch]), device))
 
@@ -26,6 +27,7 @@ def cascade_sanity(model_fp32, arch: str, store, ids, batch: int, device, size: 
     randomizado é quantizado e recalibrado com as mesmas imagens, como seria um INT8 real desse modelo.
     """
     def evaluate(m):
+        """Mapas ampliados do modelo `m`, quantizado e recalibrado antes quando há `calib_ids`."""
         if calib_ids is None:
             m = m.eval()
         else:

@@ -1,122 +1,152 @@
-# QuantCAM-TB
+# QuantCAM-TB: CNNs quantizadas (INT8) e estabilidade do Grad-CAM na triagem de tuberculose em raio-X de tórax
 
-Estabilidade do Grad-CAM entre CNNs FP32 e INT8 na triagem de tuberculose em raio-X de tórax.
+Código e protocolo do estudo. O QuantCAM-TB treina redes convolucionais em ponto flutuante de 32 bits (FP32), quantiza cada uma para inteiros de 8 bits (INT8) e mede o que muda no desempenho, no limiar de triagem e no mapa de explicação mostrado ao profissional.
 
-O passo a passo completo para a máquina que roda os experimentos (`como treinar.md`) é enviado à parte; abaixo, o resumo.
+## O problema
 
-Este guia é para quem roda os experimentos. Não edite código nem configurações; o único arquivo a editar é
-`configs/paths.yaml`. Rode as três rodadas na ordem e pare entre elas até receber a mensagem combinada.
-O projeto não usa Git na máquina de execução: o código chega como zip.
+A tuberculose voltou a ser, em 2023, a principal causa de morte por um único agente infeccioso, com cerca de 10,8 milhões de pessoas adoecidas (World Health Organization, 2024). Desde 2021, a Organização Mundial da Saúde recomenda a detecção assistida por computador na leitura de radiografias de tórax para triagem de pessoas com 15 anos ou mais, inclusive em substituição ao leitor humano (World Health Organization, 2021). Os serviços que mais precisam dessa triagem costumam ter poucos radiologistas e conexão instável, e por isso convém executar o modelo no próprio aparelho.
 
-## Antes de começar
+Em hardware limitado, isso quase sempre exige quantização: pesos e ativações passam de FP32 para INT8, em geral com pouca perda de acurácia (Jacob et al., 2018). Junto com a probabilidade de tuberculose, o profissional costuma ver o Grad-CAM, um mapa de calor que destaca as regiões da imagem que mais pesaram na decisão (Selvaraju et al., 2017).
 
-- Windows com GPU NVIDIA e driver atualizado (a RTX 5060 exige driver com suporte a CUDA 12.8 ou superior).
-- 30 GB livres em disco (zips, dados descompactados, cache e saídas).
-- Python 3.12 instalado.
-- Desative a suspensão automática do Windows nas noites de execução.
+O modelo é validado em FP32 e entregue em INT8. Nessa troca, a acurácia pode ficar igual e outras duas coisas mudarem:
 
-## Instalação
+- O mapa. Há trabalhos que comparam mapas antes e depois da quantização (Kerkouri et al., 2024; Rabbi; Farabe; Rahman, 2026; Angelakis, 2026), mas sem medir quanto o mapa já varia entre dois modelos equivalentes. Como mapas desse tipo mudam muito com perturbações pequenas na entrada (Ghorbani; Abid; Zou, 2019), uma correlação de 0,8 entre o mapa FP32 e o INT8 pode ser muito ou pouco.
+- O limiar. A quantização pós-treino pode piorar a calibração das probabilidades, ou seja, a correspondência entre elas e a frequência real dos casos (Ozdemir; Li, 2026). Se os escores descem, o limiar escolhido no FP32 passa a deixar casos de tuberculose sem sinalização, mesmo com a mesma área sob a curva ROC (AUROC).
 
-Descompacte o zip recebido (`quantcam-tb_<código>.zip`) em `D:\` e, no PowerShell:
+## O que o protótipo resolve
+
+O protótipo é o pipeline deste repositório. Ele treina os modelos de triagem, gera as versões INT8 e responde a quatro perguntas que precisam de resposta antes de o modelo ir para o aparelho. O estudo aplicou o pipeline à ResNet-50 (He et al., 2016) e à MobileNetV2 (Sandler et al., 2018), com três sementes de treino cada.
+
+| Pergunta | Como o pipeline mede | O que o estudo encontrou (validação interna) |
+| --- | --- | --- |
+| O INT8 ainda separa quem tem tuberculose? | variação da AUROC, com margem de 0,01, em 90 modelos INT8 por rede (3 sementes × 6 tipos de amostra de calibração × 5 sorteios) | ficaram na margem 85 dos 90 da ResNet-50 e 7 dos 90 da MobileNetV2 |
+| O limiar de triagem continua valendo? | sensibilidade no limiar fixado no FP32 | caiu de cerca de 0,87 para medianas de 0,61 a 0,77 na ResNet-50 e de 0,03 a 0,50 na MobileNetV2, conforme a amostra de calibração. Refeito em metade da validação e testado na outra, voltou a 0,89, com especificidade mediana de 0,99 na ResNet-50 e 0,89 na MobileNetV2 (análise exploratória) |
+| O mapa mudou mais do que já mudaria sem quantizar? | índice de excesso de variação (IEV) | mudou mais que entre amostras de calibração e menos que entre sementes de treino (na MobileNetV2 com a amostra balanceada, sem diferença clara em relação às sementes). Só nas 200 imagens com tuberculose, essa mesma configuração mudou o mapa mais que a troca de semente (IEV de 1,38; análise exploratória) |
+| A simulação vale para o processador de destino? | o mesmo INT8 no ONNX Runtime, em modo emulado (arredonda, mas calcula em ponto flutuante) e real (calcula em INT8) | o emulado acompanhou a simulação (correlação de 0,974 a 0,999), embora 3 das 18 verificações tenham falhado no critério registrado; o real, numa CPU sem VNNI (instruções próprias para INT8), não acompanhou (0,56 a 0,87) |
+
+A calibração da quantização, que é outra coisa, passa algumas imagens pelo modelo para medir a faixa de valores das ativações. A mudança entre dois mapas é 1 menos a correlação de Pearson entre eles. O IEV divide a mudança entre FP32 e INT8 pela que o mesmo mapa sofre por outro motivo: outra semente de treino (R1), outra amostra de calibração (R2) ou ruído leve na imagem (R3). Acima de 1, o INT8 muda o mapa mais que a referência.
+
+Para quem implanta, o estudo indica rever o limiar depois de quantizar e validar o modelo no processador em que ele vai rodar. A diferença do modo real vem da saturação de somas em 16 bits nas CPUs x86-64 sem VNNI, limitação documentada pelo ONNX Runtime (2026). Com os mesmos pesos e o mesmo código, numa CPU sem essa saturação, os dois modos concordaram (correlação de pelo menos 0,999; [PREREGISTRO.md](PREREGISTRO.md), seção 10). Para testar uma CPU em segundos, sem dados nem modelo, rode `python scripts/sonda_saturacao_int8.py`: o código de saída é 0 sem saturação, 1 com saturação e 2 se o núcleo INT8 não foi usado.
+
+Esses resultados têm limites. Dois modelos FP32 igualmente bons, de sementes diferentes, já deram mapas pouco parecidos (correlação mediana de 0,26 na ResNet-50), então mudar menos que isso não garante a explicação. A localização é fraca já no FP32: o pico do mapa cai na lesão em 40%, 1% e 30% das imagens nas três sementes da ResNet-50 e em 10% na média da MobileNetV2, o mesmo que um ponto ao acaso, porque as caixas ocupam em média 9,8% da imagem. No teste externo, o próprio FP32 não generalizou: na ResNet-50, a AUROC por semente ficou entre 0,32 e 0,48 em Shenzhen, provavelmente por um atalho de aquisição das imagens. O código serve para avaliar modelos, e não para diagnosticar pacientes.
+
+## Arquitetura
+
+![Arquitetura do QuantCAM-TB em quatro etapas: dados, treino FP32, quantização INT8 em dois braços e avaliação das hipóteses P1 a P5; embaixo, o protocolo e a estatística fixados antes do primeiro treino completo](docs/figuras/arquitetura.png)
+
+A "seção 4" citada na figura é a de Resultados do artigo; o atalho de aquisição está resumido acima, no fim de "O que o protótipo resolve". A figura liga a calibração ao braço A, mas o braço B usa as mesmas amostras.
+
+1. Dados. A TBX11K (Liu et al., 2020) fornece treino, desenvolvimento e validação interna. Shenzhen e Montgomery (Jaeger et al., 2014) ficam para o teste externo, rodado uma única vez por arquitetura.
+2. Treino FP32. Cada arquitetura é treinada com três sementes a partir dos pesos do ImageNet. O limiar é fixado no desenvolvimento, em 90% de sensibilidade, e não muda mais.
+3. Quantização INT8. A calibração usa o mínimo e o máximo das ativações em amostras aleatórias de 32, 128 e 512 imagens e em amostras de 32 com composição fixa (só sem tuberculose, só com tuberculose e balanceada). O braço A simula o INT8 em PyTorch e mantém o gradiente, o que permite calcular o Grad-CAM. O braço B executa o mesmo INT8 no ONNX Runtime, em CPU, para uma amostra de cada tamanho, e só devolve as saídas.
+4. Avaliação. Mede discriminação (P1), similaridade dos mapas (P2 e P3), localização e fidelidade (P4) e teste externo (P5).
+
+As hipóteses, as métricas e os critérios foram registrados em [PREREGISTRO.md](PREREGISTRO.md) antes do primeiro treino completo. Antes do registro houve só um piloto da ResNet-50 em FP32, de 3 épocas, para medir a velocidade; ele não entra em nenhum resultado. A seção 10 do mesmo arquivo declara os desvios feitos depois e as análises exploratórias. Uma delas trata da semente: nos modelos publicados, os pesos iniciais da última camada não seguem a semente, e por isso um novo treino não repete os mesmos números com exatidão.
+
+### Como as partes se comunicam
+
+Cada estágio é um script de `scripts/`, e um estágio só conversa com o outro por arquivos na pasta `runs/`. Por isso a execução pode ser interrompida e retomada: o estágio pula o que já terminou, e o treino continua do último checkpoint.
+
+| Estágio | Lê | Grava |
+| --- | --- | --- |
+| `00_env_check` | GPU, CPU e versões da máquina | `env_check.json` |
+| `01_manifests` | listas e anotações oficiais das bases | `manifests/<base>.csv` |
+| `02_cache` | manifestos e imagens originais | cache `uint8` de 512 × 512 e `manifests/bit_depths.csv` |
+| `03_dedup` | manifestos e cache | exclusões por duplicata, `calib_sets.csv` e `explain_set.csv` |
+| `04_train` | manifesto e cache | `fp32/<modelo>/best.pt` |
+| `05_eval_fp32` | `best.pt` | `threshold.json` e predições FP32 |
+| `06_arm_a` | `best.pt`, `calib_sets.csv` e `threshold.json` | `int8/A/<execução>/scales.json` e predições |
+| `07_arm_b` | os mesmos três arquivos e as escalas e predições do braço A | modelos ONNX, predições nos dois modos e `agreement.json` |
+| `08_explain_internal` | `best.pt`, `scales.json` e `explain_set.csv` | `maps/<execução>/internal.npz` |
+| `09_faithfulness` | mapas e modelos | curvas de deleção e inserção |
+| `10_metrics_internal` | mapas, caixas de lesão e modelos | tabelas de similaridade, localização e sanidade |
+| `11_external` | modelos, escalas e limiar já fixados | predições, mapas e tabelas externas |
+| `12_stats` | todas as tabelas e predições | `report/`, com um CSV por análise e o `resumo.md` |
+| `13_exploratorio` (opcional) | predições, tabelas e manifestos da validação interna | `report/exploratorio/`, com as análises feitas depois dos resultados |
+| `99_bundle` | `runs/` | `.zip` com os resultados, sem pesos, cache nem imagens originais (inclui miniaturas de radiografias para conferência) |
+
+Quatro mecanismos mantêm os estágios coerentes:
+
+- O limiar é gravado uma vez em `threshold.json`, e todos os modelos INT8 usam o mesmo valor.
+- Os dois braços calibram com as mesmas imagens de `calib_sets.csv`. O estágio 07 compara as escalas e as saídas dos dois antes de aceitar a simulação.
+- Marcadores indicam o estado de cada pasta. `DONE` diz que a etapa terminou, `CHECK` acusa uma verificação que falhou e impede o teste externo até haver um motivo registrado, e `EXTERNAL_DONE` impede repetir o teste externo sem justificativa.
+- Os estágios gravam a impressão digital (SHA-256) do código em `env.json` e nos marcadores. O relatório do estágio 12 não tem marcador próprio; para ele, vale a impressão digital gravada no `bundle.json` do pacote.
+
+### Onde está cada parte no código
+
+| Parte | Estágios | Módulos em `src/quantcam/` |
+| --- | --- | --- |
+| Dados | 01 a 03 | `data.py` (manifestos, cache e sorteios), `dedup.py` (duplicatas) |
+| Treino e avaliação FP32 | 04 e 05 | `models.py`, `train.py`, `evaluate.py`, `seed.py` (sementes e float32 estrito) |
+| Braço A (INT8 simulado) | 06 | `fakequant.py` |
+| Braço B (ONNX Runtime) | 07 | `onnx_int8.py` |
+| Mapas Grad-CAM | 08 e 11 | `cam.py`, `explain.py` |
+| Medidas dos mapas | 09 a 11 | `metrics_maps.py`, `pairs.py`, `faithfulness.py`, `sanity.py` |
+| Estatística e relatório | 12 | `stats.py`; as tabelas e o resumo ficam em `scripts/12_stats.py` |
+| Análises exploratórias | 13 | `exploratory.py` |
+| Apoio | todos | `config.py`, `cli.py`, `io.py`, `layout.py` (pastas de `runs/`), `guard.py` (impressão digital), `log.py`, `oom.py` |
+
+## Como reproduzir
+
+São necessários Python 3.11 ou 3.12, uma GPU NVIDIA com suporte a CUDA 12.8 e 30 GB livres em disco. No PowerShell:
 
 ```powershell
-cd D:\quantcam-tb
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
-copy configs\paths.example.yaml configs\paths.yaml
+copy configs\paths.example.yaml configs\paths.yaml   # edite com as pastas dos dados e do cache
 ```
 
-Edite `configs/paths.yaml` com as pastas dos dados e do cache.
+Se o Windows bloquear os scripts `.ps1`, rode antes `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-## Dados
+A TBX11K está na [página do projeto](https://mmcheng.net/tb/). `python scripts/download_nlm.py D:/dados` baixa Shenzhen e Montgomery do servidor da NLM.
 
-- **TBX11K**: [página do projeto](https://mmcheng.net/tb/) ou [Academic Torrents](https://academictorrents.com/details/07a9e9d43be209b1547f4829c9cb376f30551d6c) (3,31 GB). Descompacte sem renomear pastas. O código usa só as listas oficiais e ignora `imgs/extra` e `imgs/test`; não apague nada.
-- **Shenzhen** e **Montgomery**: `python scripts/download_nlm.py D:/dados` baixa as duas bases do [servidor da NLM](https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/index.html) para `D:/dados/shenzhen` e `D:/dados/montgomery`. Leia o ReadMe de cada base e envie os termos de uso.
-- Não abra nem inspecione Shenzhen e Montgomery além do necessário para descompactar.
-- Os pesos do ImageNet são baixados na primeira execução; a máquina precisa de internet na rodada 1.
-
-## Rodada 1: preparação (cerca de 10 a 40 min)
-
-```powershell
-python scripts/00_env_check.py --config configs/minimo.yaml
-python scripts/01_manifests.py --config configs/minimo.yaml
-python scripts/02_cache.py --config configs/minimo.yaml
-python scripts/03_dedup.py --config configs/minimo.yaml
-python scripts/04_train.py --config configs/minimo.yaml --pilot
-python scripts/99_bundle.py --stage prep
-```
-
-O piloto treina a ResNet-50 por 3 épocas e mostra as imagens por segundo; anote a linha "Piloto: ...".
-
-**Envie** o `.zip` gerado em `runs/bundles/`. **Pare e espere** a mensagem para seguir.
-
-## Rodada 2: treino e análise interna (uma noite)
-
-Se receber um zip novo do código (`codigo_quantcam-tb_<código>.zip`), coloque-o na pasta do projeto e
-atualize antes de rodar. Os comandos apagam só o código antigo; `runs/`, `.venv/`, os dados e
-`configs/paths.yaml` ficam:
-
-```powershell
-Remove-Item -Recurse -Force src, scripts
-Get-ChildItem configs -Exclude paths.yaml | Remove-Item -Force
-Expand-Archive -Force .\codigo_quantcam-tb_<código>.zip "$env:TEMP\qtb"
-Copy-Item -Recurse -Force "$env:TEMP\qtb\quantcam-tb\*" .
-Remove-Item -Recurse -Force "$env:TEMP\qtb"
-```
-
-Depois rode:
-
-```powershell
-.\run_minimo.ps1
-python scripts/99_bundle.py --stage internal
-```
-
-`run_minimo.ps1` roda os estágios 04 a 10 e o 12 em sequência. Pode ser interrompido (Ctrl+C ou queda de
-energia) e retomado com o mesmo comando: cada etapa pula o que já terminou e o treino continua do último
-checkpoint. Se terminar com `CHECK`, não é erro seu: só avise.
-
-**Envie** o `.zip` interno. Suba também as pastas `runs/fp32/*/best.pt` para uma pasta compartilhada.
-**Pare e espere** a mensagem "pode rodar o externo".
-
-## Rodada 3: teste externo (cerca de 1 h)
-
-```powershell
-python scripts/11_external.py --config configs/minimo.yaml
-python scripts/12_stats.py --config configs/minimo.yaml
-python scripts/99_bundle.py --stage final
-```
-
-**Envie** o `.zip` final. Não rode `11_external.py` uma segunda vez.
-
-## Se der erro
-
-- Não apague nada em `runs/` e não mude código.
-- Envie: o comando, as últimas 50 linhas do terminal, o arquivo `runs/logs/<estágio>.log` e `runs/env_check.json`.
-- "no kernel image is available": reinstale o torch com o índice `cu128` (comando da instalação).
-- Falta de memória na GPU durante o treino: avise; a correção (lote menor) chega como um zip novo do código
-  e se instala com os comandos da rodada 2. Nas etapas de avaliação o lote diminui sozinho.
-
-## O que o pacote inclui
-
-| Inclui | Exclui |
+| Passo | Comando |
 | --- | --- |
-| `config.yaml`, `env.json`, `log.txt`, `metrics.json`, `history.csv` de cada execução | Checkpoints `*.pt` e modelos `*.onnx` |
-| Manifestos, tabelas, mapas (`*.npz`), relatório | Cache de imagens (`*.npy`) |
-| Grades de conferência e folhas de duplicatas | Imagens originais |
-| Impressão digital do código e lista de marcadores `DONE`, `CHECK` e `EXTERNAL_DONE` | `configs/paths.yaml` |
+| 1. Ambiente, manifestos, cache e duplicatas | `python scripts/00_env_check.py --config configs/minimo.yaml` e, com o mesmo argumento, `01_manifests.py`, `02_cache.py` e `03_dedup.py`. Para conferir se os sorteios são os do estudo, compare `runs/manifests/prereg_hashes.json` com a seção 9 do [PREREGISTRO.md](PREREGISTRO.md) |
+| 2. Treino, quantização, mapas e estatística interna (uma noite numa RTX 5060) | `.\run_minimo.ps1` (no Linux, `bash run_minimo.sh`) |
+| 3. Teste externo, uma única vez, e relatório final | `python scripts/11_external.py --config configs/minimo.yaml` e `python scripts/12_stats.py --config configs/minimo.yaml`. Se o passo 2 terminar com `CHECK`, o `11_external.py` para; leia o motivo no arquivo indicado e, para seguir, acrescente `--accept-check "<motivo>"`. No estudo isso aconteceu, pelas 3 verificações que falharam |
+| 4. Análises exploratórias, opcional (não usa GPU) | `python scripts/13_exploratorio.py --config configs/minimo.yaml` |
 
-## Para quem mantém o código
+O passo a passo em três rodadas, com o que conferir e o que fazer em caso de erro, está em [docs/guia_de_execucao.md](docs/guia_de_execucao.md).
 
-```powershell
-pytest
-.\run_smoke.ps1
-python scripts/make_release.py
-```
+Para quem mantém o código:
 
-- `make_release.py` gera `dist/codigo_quantcam-tb_<impressão digital>.zip` só com o código, os testes e as
-  configurações (sem `configs/paths.yaml`, documentos de contexto, dados ou saídas).
-- A impressão digital do código fica em `env.json`, nos marcadores e nos pacotes de resultados.
-- O ensaio (`configs/smoke.yaml`) usa um subconjunto do TBX11K, MobileNetV2 com duas sementes e duas épocas, e
-  um "externo" falso tirado do desenvolvimento, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
+- `pytest` roda os testes com bases falsas, em CPU.
+- `.\run_smoke.ps1` ensaia todos os estágios com um subconjunto da TBX11K e um "externo" falso, sem tocar Shenzhen e Montgomery. As saídas vão para `runs_smoke/`.
+- `python scripts/make_release.py` gera em `dist/` o zip do código para a máquina de execução.
+
+## Licença
+
+O código e a documentação deste repositório estão sob a [licença MIT](LICENSE): podem ser usados, modificados e redistribuídos, desde que o aviso de autoria seja mantido. A licença não cobre as radiografias, que não são distribuídas aqui. A TBX11K, Shenzhen e Montgomery seguem os termos de quem as publicou.
+
+# Referências
+
+ANGELAKIS, A. qZACH-ViT: quantization-aware intrinsic explanations with recursive attribution-stabilized optimization. **arXiv**, 2026. DOI: [10.48550/arXiv.2607.15421](https://doi.org/10.48550/arXiv.2607.15421).
+
+GHORBANI, A.; ABID, A.; ZOU, J. Interpretation of neural networks is fragile. **Proceedings of the AAAI Conference on Artificial Intelligence**, v. 33, n. 1, p. 3681-3688, 2019. DOI: [10.1609/aaai.v33i01.33013681](https://doi.org/10.1609/aaai.v33i01.33013681).
+
+HE, K. et al. Deep residual learning for image recognition. In: IEEE CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2016, Las Vegas. **Proceedings** [...]. Piscataway: IEEE, 2016. p. 770-778. DOI: [10.1109/CVPR.2016.90](https://doi.org/10.1109/CVPR.2016.90).
+
+JACOB, B. et al. Quantization and training of neural networks for efficient integer-arithmetic-only inference. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 2704-2713. DOI: [10.1109/CVPR.2018.00286](https://doi.org/10.1109/CVPR.2018.00286).
+
+JAEGER, S. et al. Two public chest X-ray datasets for computer-aided screening of pulmonary diseases. **Quantitative Imaging in Medicine and Surgery**, v. 4, n. 6, p. 475-477, 2014. DOI: [10.3978/j.issn.2223-4292.2014.11.20](https://doi.org/10.3978/j.issn.2223-4292.2014.11.20).
+
+KERKOURI, M. A. et al. Quantization effects on neural networks perception: how would quantization change the perceptual field of vision models? **arXiv**, 2024. DOI: [10.48550/arXiv.2403.09939](https://doi.org/10.48550/arXiv.2403.09939).
+
+LIU, Y. et al. Rethinking computer-aided tuberculosis diagnosis. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2020, Seattle. **Proceedings** [...]. Piscataway: IEEE, 2020. p. 2643-2652. DOI: [10.1109/CVPR42600.2020.00272](https://doi.org/10.1109/CVPR42600.2020.00272).
+
+ONNX RUNTIME. **Quantize ONNX models**. [S. l.], 2026. Disponível em: <https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html>. Acesso em: 30 nov. 2026.
+
+OZDEMIR, O. B.; LI, R. Bridging the reliability gap: INT8 quantization effects on discrimination and calibration in medical imaging. In: CONFERENCE ON HEALTH, INFERENCE, AND LEARNING, 2026. **Proceedings of Machine Learning Research**, v. 333, p. 952-965, 2026. Disponível em: <https://proceedings.mlr.press/v333/ozdemir26a.html>. Acesso em: 30 nov. 2026.
+
+RABBI, K. K.; FARABE, M. Z. A. Z.; RAHMAN, M. S. Same predictions, different reasons: the effect of quantization on model explanations. **arXiv**, 2026. DOI: [10.48550/arXiv.2607.22872](https://doi.org/10.48550/arXiv.2607.22872).
+
+SANDLER, M. et al. MobileNetV2: inverted residuals and linear bottlenecks. In: IEEE/CVF CONFERENCE ON COMPUTER VISION AND PATTERN RECOGNITION, 2018, Salt Lake City. **Proceedings** [...]. Piscataway: IEEE, 2018. p. 4510-4520. DOI: [10.1109/CVPR.2018.00474](https://doi.org/10.1109/CVPR.2018.00474).
+
+SELVARAJU, R. R. et al. Grad-CAM: visual explanations from deep networks via gradient-based localization. In: IEEE INTERNATIONAL CONFERENCE ON COMPUTER VISION, 2017, Venice. **Proceedings** [...]. Piscataway: IEEE, 2017. p. 618-626. DOI: [10.1109/ICCV.2017.74](https://doi.org/10.1109/ICCV.2017.74).
+
+WORLD HEALTH ORGANIZATION. **Global tuberculosis report 2024**. Geneva: WHO, 2024. Disponível em: <https://www.who.int/publications/i/item/9789240101531>. Acesso em: 6 dez. 2026.
+
+WORLD HEALTH ORGANIZATION. **WHO consolidated guidelines on tuberculosis**: module 2: screening: systematic screening for tuberculosis disease. Geneva: WHO, 2021. Disponível em: <https://www.who.int/publications/i/item/9789240022676>. Acesso em: 6 dez. 2026.

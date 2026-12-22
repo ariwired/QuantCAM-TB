@@ -74,6 +74,7 @@ class RangeObserver(nn.Module):
     """Guarda o mínimo e o máximo de um tensor observados na calibração."""
 
     def __init__(self):
+        """Começa com a faixa vazia (mínimo em +∞ e máximo em −∞)."""
         super().__init__()
         self.register_buffer("lo", torch.tensor(float("inf")))
         self.register_buffer("hi", torch.tensor(float("-inf")))
@@ -101,6 +102,7 @@ class _FQBase(nn.Module):
     """Base dos módulos quantizados: modos "off" (float), "calib" (observa faixas) e "on" (INT8 simulado)."""
 
     def __init__(self, layer: nn.Module, quant_output: bool):
+        """Envolve `layer` no modo "off", com observadores e parâmetros ainda sem calibração."""
         super().__init__()
         self.layer = layer
         self.mode = "off"
@@ -134,9 +136,11 @@ class _FQBase(nn.Module):
         self.b_q = quantize_bias(self.layer.bias, s_in, s_w)
 
     def _apply_layer(self, x, w, b):
+        """Aplica a operação da camada com pesos e bias já quantizados; cada subclasse define a sua."""
         raise NotImplementedError
 
     def forward(self, x):
+        """Roda a camada conforme o modo: float, observação das faixas ou INT8 simulado."""
         if self.mode == "calib":
             self.obs_in.update(x)
             y = self.layer(x)
@@ -160,6 +164,7 @@ class FQConv(_FQBase):
     """`Conv2d` com entrada, pesos, bias e saída quantizados."""
 
     def _apply_layer(self, x, w, b):
+        """Convolução com o passo, o preenchimento, a dilatação e os grupos da camada original."""
         c = self.layer
         return F.conv2d(x, w, b, c.stride, c.padding, c.dilation, c.groups)
 
@@ -168,10 +173,12 @@ class FQLinear(_FQBase):
     """`Linear` com entrada, pesos e bias quantizados; a saída (logit) fica em float."""
 
     def _apply_layer(self, x, w, b):
+        """Transformação linear com os pesos e o bias recebidos."""
         return F.linear(x, w, b)
 
 
 def _swap(module: nn.Module, quant_conv_output: bool) -> None:
+    """Troca, no próprio módulo, cada `Conv2d` e `Linear` pela versão quantizada."""
     for name, child in module.named_children():
         if isinstance(child, nn.Conv2d):
             setattr(module, name, FQConv(child, quant_conv_output))

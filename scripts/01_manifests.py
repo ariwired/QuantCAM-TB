@@ -18,6 +18,7 @@ from quantcam.io import is_done, mark, write_csv, write_json
 
 
 def main():
+    """Monta e confere os manifestos das três bases (ou o subconjunto do ensaio) e grava as contagens."""
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "01_manifests")
     out = runs / "manifests"

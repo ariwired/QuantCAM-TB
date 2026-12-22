@@ -30,6 +30,7 @@ def resolve_tbx_root(root) -> Path:
     root = Path(root)
 
     def ok(c: Path) -> bool:
+        """Indica se a pasta contém `imgs/health`, `imgs/sick` e `imgs/tb`."""
         return all((c / "imgs" / d).is_dir() for d in TBX_CLASS_DIRS)
 
     if ok(root):
@@ -44,6 +45,7 @@ def resolve_tbx_root(root) -> Path:
 
 
 def _find_list(tbx_root: Path, candidates) -> Path | None:
+    """Primeira lista de `candidates` que existe em `lists/`, ou None."""
     lists_dir = tbx_root / "lists"
     for name in candidates:
         p = lists_dir / name
@@ -81,6 +83,7 @@ def parse_tbx_list(list_path: Path, tbx_root: Path) -> list[tuple[str, str]]:
 
 
 def _tbx_json(tbx_root: Path, split: str) -> Path | None:
+    """JSON oficial de uma divisão, com ou sem o prefixo `TBX11K_`, ou None."""
     jd = tbx_root / "annotations" / "json"
     for name in (f"TBX11K_{split}.json", f"{split}.json"):
         if (jd / name).exists():
@@ -95,6 +98,7 @@ def parse_tbx_json_split(json_path: Path, tbx_root: Path) -> list[tuple[str, str
 
 
 def _scale_box(x1, y1, x2, y2, w, h, size):
+    """Converte uma caixa da imagem original (`w` × `h`) para pixels de `size` × `size`."""
     sx, sy = size / float(w), size / float(h)
     return (round(x1 * sx, 1), round(y1 * sy, 1), round(x2 * sx, 1), round(y2 * sy, 1))
 
@@ -128,6 +132,7 @@ def load_tbx_boxes(tbx_root: Path, size: int = 512) -> dict[str, dict]:
     found: dict[str, dict] = {}
 
     def add(fname, box, kind):
+        """Acrescenta uma caixa e o tipo de TB ao registro do arquivo, sem repetir."""
         rec = found.setdefault(Path(fname).name, {"boxes": set(), "kinds": set()})
         rec["boxes"].add(box)
         rec["kinds"].add(kind)
@@ -265,7 +270,7 @@ def build_nlm_manifest(cfg: dict, dataset: str) -> pd.DataFrame:
 
 
 def class_counts(df: pd.DataFrame, by_split: bool) -> dict:
-    """Contagens por classe original (e por divisão, se pedido), para conferência."""
+    """Contagens por classe original, para conferência; com `by_split`, por lista oficial (`dev` conta em `train`)."""
     if by_split:
         split = df["split"].replace({"dev": "train"})
         return {s: df[split == s]["orig_class"].value_counts().sort_index().to_dict()
@@ -296,6 +301,7 @@ def smoke_subsample(tbx: pd.DataFrame, smoke: dict, seed: int) -> dict[str, pd.D
     rng = np.random.default_rng(seed)
 
     def take(df, n, tb_frac=0.3):
+        """Sorteia `n` linhas, com cerca de `tb_frac` de TB."""
         tb = df[df["orig_class"] == "tb"]
         other = df[df["orig_class"] != "tb"]
         n_tb = min(len(tb), int(round(n * tb_frac)))
@@ -409,6 +415,7 @@ class ImageStore:
     """Imagens do cache carregadas inteiras na RAM e acessadas por `image_id`."""
 
     def __init__(self, cache: Path, manifest: pd.DataFrame, datasets=None):
+        """Carrega o cache das bases pedidas e indexa as linhas por `image_id`."""
         datasets = datasets or sorted(manifest["dataset"].unique())
         self.arrays = {ds: np.load(Path(cache) / f"{ds}.npy") for ds in datasets}
         sub = manifest[manifest["dataset"].isin(datasets)]
@@ -445,6 +452,7 @@ def augment(x01: torch.Tensor, gen: torch.Generator, aug: dict) -> torch.Tensor:
     dev = x01.device
 
     def unif(scale):
+        """Um valor uniforme em [−`scale`, `scale`] por imagem do lote."""
         return (torch.rand(n, generator=gen, device=dev) * 2 - 1) * scale
 
     ang = unif(np.deg2rad(aug["rotate_deg"]))
@@ -529,6 +537,7 @@ def draw_explain_set(man: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     tb_pool = tb_box if len(tb_box) >= e["tb_val"] else tb
 
     def sample(df, n):
+        """Sorteia `n` linhas (ou todas, se houver menos), mantendo a ordem."""
         n = min(n, len(df))
         return df.iloc[np.sort(rng.permutation(len(df))[:n])]
 

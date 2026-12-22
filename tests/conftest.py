@@ -15,12 +15,14 @@ PREFIX = {"health": "h", "sick": "s", "tb": "tb"}
 
 
 def write_png(path: Path, img: np.ndarray) -> None:
+    """Grava um PNG, criando a pasta se preciso."""
     path.parent.mkdir(parents=True, exist_ok=True)
     ok, buf = cv2.imencode(".png", img)
     buf.tofile(str(path))
 
 
 def make_tbx(root: Path, rng) -> Path:
+    """Monta um TBX11K falso com imagens, listas, JSON COCO e uma pasta `extra` que deve ser ignorada."""
     tbx = root / "TBX11K"
     coco = {}
     n = {"health": 0, "sick": 0, "tb": 0}
@@ -55,6 +57,7 @@ def make_tbx(root: Path, rng) -> Path:
 
 
 def make_nlm(root: Path, prefix: str, n0: int, n1: int, rng, mask_decoy: bool = False) -> Path:
+    """Monta uma base falsa da NLM em 12 bits; `mask_decoy` acrescenta máscaras que não são radiografias."""
     cxr = root / "CXR_png"
     k = 0
     for label, n in ((0, n0), (1, n1)):
@@ -70,6 +73,7 @@ def make_nlm(root: Path, prefix: str, n0: int, n1: int, rng, mask_decoy: bool = 
 
 @pytest.fixture
 def fake_data(tmp_path):
+    """Pasta temporária com as três bases falsas."""
     rng = np.random.default_rng(0)
     make_tbx(tmp_path / "tbx", rng)
     make_nlm(tmp_path / "ChinaSet_AllFiles", "CHNCXR_", 3, 4, rng)
@@ -79,6 +83,7 @@ def fake_data(tmp_path):
 
 @pytest.fixture
 def cfg(fake_data):
+    """Configuração pequena que aponta para as bases falsas."""
     exp_train = {"healthy": 7, "sick_nontb": 7, "tb": 6}
     exp_val = {"healthy": 4, "sick_nontb": 4, "tb": 3}
     return {
@@ -101,6 +106,7 @@ class TinyNet(nn.Module):
     """Rede pequena com convolução, normalização, ReLU, soma residual, pooling e linear."""
 
     def __init__(self):
+        """Cria as camadas."""
         super().__init__()
         self.conv1 = nn.Conv2d(3, 8, 3, padding=1, bias=False)
         self.bn1 = nn.BatchNorm2d(8)
@@ -109,12 +115,14 @@ class TinyNet(nn.Module):
         self.fc = nn.Linear(8, 1)
 
     def forward(self, x):
+        """Um logit por imagem."""
         x = torch.relu(self.bn1(self.conv1(x)))
         x = torch.relu(self.proj(self.block(x)) + x)
         return self.fc(torch.flatten(nn.functional.adaptive_avg_pool2d(x, 1), 1))
 
 
 def randomize_bn(model: nn.Module, seed: int = 0) -> nn.Module:
+    """Sorteia estatísticas e parâmetros das normalizações, para que incorporá-las tenha efeito mensurável."""
     g = torch.Generator().manual_seed(seed)
     for m in model.modules():
         if isinstance(m, nn.BatchNorm2d):
@@ -127,6 +135,7 @@ def randomize_bn(model: nn.Module, seed: int = 0) -> nn.Module:
 
 @pytest.fixture
 def tiny():
+    """`TinyNet` de semente fixa, em modo de avaliação."""
     torch.manual_seed(0)
     return randomize_bn(TinyNet())
 
@@ -135,13 +144,16 @@ class ArrayStore:
     """Substituto do ImageStore para testes, com imagens `uint8` em memória."""
 
     def __init__(self, images: dict):
+        """Guarda o dicionário de imagens por identificador."""
         self.images = images
 
     def get(self, ids):
+        """Lote `uint8` na ordem de `ids`."""
         return np.stack([self.images[i] for i in ids])
 
 
 @pytest.fixture
 def array_store():
+    """Vinte e quatro imagens aleatórias de 32 × 32."""
     rng = np.random.default_rng(1)
     return ArrayStore({f"img{i}": rng.integers(0, 256, (32, 32), dtype=np.uint8) for i in range(24)})

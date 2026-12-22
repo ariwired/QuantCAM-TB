@@ -18,7 +18,7 @@ from quantcam import cli
 from quantcam.data import ImageStore, load_manifest, normalize, to_unit_tensor
 from quantcam.evaluate import binary_metrics, logit_mismatch, preds_frame
 from quantcam.fakequant import folded_fp32
-from quantcam.io import RunDir, cache_dir, is_done, mark, read_json, write_csv, write_json
+from quantcam.io import RunDir, cache_dir, clear_markers, is_done, mark, read_json, write_csv, write_json
 from quantcam.layout import (arm_a_dir, arm_b_configs, arm_b_dir, arm_b_models_dir, calib_ids, fp32_dir, fp32_runs,
                              load_calib_sets, load_threshold)
 from quantcam.models import build_model, load_weights
@@ -60,6 +60,11 @@ def verify(rep: dict, b: dict) -> dict:
 
 
 def main():
+    """Exporta, quantiza e avalia cada modelo no ONNX Runtime e confere a equivalência com o braço A.
+
+    Um modelo já completo é pulado, salvo com `--force`. Quando o modelo roda, a verificação é refeita por inteiro;
+    por isso os marcadores antigos são apagados antes, para que um CHECK de execução anterior não sobre.
+    """
     args = cli.parser(__doc__).parse_args()
     cfg, runs, logger, _ = cli.setup(args, "07_arm_b")
     b = cfg["arm_b"]
@@ -77,6 +82,7 @@ def main():
             logger.info(f"{arch}_s{seed}: braço B completo, pulando.")
             continue
         RunDir(mdir, cfg).start()
+        clear_markers(mdir)
         thr = load_threshold(runs, arch, seed)
         model = load_weights(build_model(arch, pretrained=False), fp32_dir(runs, arch, seed) / "best.pt").eval()
         fp32_onnx = mdir / "model_fp32.onnx"
